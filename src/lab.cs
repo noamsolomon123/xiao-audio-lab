@@ -692,7 +692,8 @@ public class XDemoWorld {
     d["tempC"] = Math.Round(31 + cpu / 30.0 + (b.Act["radio"] == "1" ? int.Parse(b.Act["txpwr"]) * 0.25 : 0) + Math.Min(6, up) + rnd.NextDouble() * 0.4, 1);
     d["upMs"] = (long)(XLab.NowMs - b.UpAt);
     d["txFw"] = b.RoleNow == "tx" ? b.FwNow : (lk ? t.FwNow : "");
-    d["clips"] = b.Clips; d["sendFails"] = 0; d["applied"] = 1;
+    bool same = true; foreach (var kv in b.Cfg) { string av; if (!b.Act.TryGetValue(kv.Key, out av) || av != kv.Value) same = false; }
+    d["clips"] = b.Clips; d["sendFails"] = 0; d["applied"] = same ? 1 : 0;
     if (relay) d["relay"] = 1;
     return XJson.Ser(d);
   }
@@ -1047,6 +1048,9 @@ public class XLab {
         st["metrics"] = null; st["manual"] = new Dictionary<string, object>(); st["time"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", IC); st["err"] = "";
         st["link"] = cfg.ContainsKey("link") ? XJson.Val(cfg["link"]) : CurrentLink();
         lock (run) steps.Add(st);
+        st["warn"] = "";
+        if (XJson.Val(cfg.ContainsKey("radio") ? cfg["radio"] : "1") == "0" && TxBoard() == null)
+          st["warn"] = "radio 0 sent over the radio is reverted by the transmitter after 10 s - connect the transmitter by USB for this step";
         RunPhase = "config"; ApplyConfig(cfg);
         RunPhase = "settle"; if (!Sleep(SettleMs)) { st["err"] = "stopped"; break; }
         XBoard ab = AudioBoard();
@@ -1251,7 +1255,7 @@ public class XLab {
         foreach (string c in MetricCols) row.Add(Csv(m != null && m.ContainsKey(c) ? m[c] : null));
         var frd = XJson.Sub(m, "fr"); foreach (int f in XAnalysis.FrPoints) row.Add(Csv(frd != null && frd.ContainsKey(f.ToString()) ? frd[f.ToString()] : null));
         foreach (string k in ManualKeys) row.Add(Csv(man != null && man.ContainsKey(k) ? man[k] : null));
-        row.Add(Csv(r.ContainsKey("notes") ? r["notes"] : null)); row.Add(Csv(st["wav"])); row.Add(Csv(st.ContainsKey("err") ? st["err"] : null));
+        row.Add(Csv(r.ContainsKey("notes") ? r["notes"] : null)); row.Add(Csv(st["wav"])); row.Add(Csv(((st.ContainsKey("err") ? Convert.ToString(st["err"]) : "") + " " + (st.ContainsKey("warn") ? Convert.ToString(st["warn"]) : "")).Trim()));
         sb.Append(string.Join(",", row)).Append("\r\n");
       }
     }
