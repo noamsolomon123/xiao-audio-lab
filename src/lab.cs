@@ -901,8 +901,15 @@ public class XLab {
     d["live"] = LiveState();
     d["flash"] = Flash == null ? null : Flash.ToJson();
     d["note"] = LastNote;
+    d["units"] = Units;
     return XJson.Ser(d);
   }
+
+  public static readonly Dictionary<string, string> Units = new Dictionary<string, string> {
+    { "level_dbfs", "dBFS" }, { "peak_dbfs", "dBFS" }, { "floor_dbfs", "dBFS" }, { "snr_db", "dB" }, { "thd_pct", "%" },
+    { "dc", "LSB" }, { "clip", "samples" }, { "kbps", "kbps" }, { "loss_pct", "%" }, { "lost", "frames" }, { "frames", "frames" },
+    { "dropouts", "count" }, { "dropout_max_ms", "ms" }, { "jitter_ms", "ms" }, { "rssi_avg", "dBm" }, { "rssi_min", "dBm" },
+    { "rtt_ms", "ms" }, { "temp_c", "C" }, { "heap", "bytes" }, { "latency_ms", "ms" }, { "fr", "dB re 1 kHz" }, { "seconds", "s" } };
 
   // ---- flash ----
   public string StartFlash(string port, string role) {
@@ -972,6 +979,7 @@ public class XLab {
     run["started"] = now.ToString("yyyy-MM-ddTHH:mm:ss", IC); run["ended"] = null; run["state"] = "running";
     run["params"] = test.ContainsKey("params") ? test["params"] : new Dictionary<string, object>();
     run["sweep"] = test.ContainsKey("sweep") ? test["sweep"] : null;
+    run["manual_sweep"] = test.ContainsKey("manual_sweep") ? test["manual_sweep"] : null;
     run["signal"] = XJson.S(test, "signal");
     double stepS = XJson.D(test, "step_s"); if (double.IsNaN(stepS) || stepS <= 0) stepS = 10; if (stepOverride > 0) stepS = stepOverride;
     run["step_s"] = stepS; run["notes"] = ""; run["boards"] = BoardsInfo(); run["steps"] = new List<object>();
@@ -979,6 +987,8 @@ public class XLab {
     runTh = new Thread(delegate() { RunLoop(run, dir, test); }); runTh.IsBackground = true; runTh.Start();
     return "";
   }
+  volatile bool nextReq;
+  public bool Next() { if (!Running || RunPhase != "wait") return false; nextReq = true; return true; }
   public void StopRun() { stopReq = true; Thread t = runTh; if (t != null) t.Join(5000); }
   Dictionary<string, object> BoardsInfo() {
     var d = new Dictionary<string, object>();
@@ -1036,16 +1046,29 @@ public class XLab {
       var values = new List<object>(); string skey = null;
       if (sweep != null && sweep.ContainsKey("values") && sweep["values"] is object[]) { skey = XJson.S(sweep, "key"); values.AddRange((object[])sweep["values"]); }
       if (values.Count == 0) values.Add(null);
+      var ms = run["manual_sweep"] as Dictionary<string, object>; string mkey = null; var mvals = new List<object>();
+      if (ms != null && ms["values"] is object[] && Array.IndexOf(ManualKeys, XJson.S(ms, "field")) >= 0) { mkey = XJson.S(ms, "field"); mvals.AddRange((object[])ms["values"]); }
+      if (mvals.Count == 0) { mkey = null; mvals.Add(null); }
       string signal = XJson.S(run, "signal"); double stepS = Convert.ToDouble(run["step_s"], IC);
       var steps = (List<object>)run["steps"];
-      for (int i = 0; i < values.Count && !stopReq; i++) {
+      int total = mvals.Count * values.Count;
+      for (int i = 0; i < total && !stopReq; i++) {
+        int mi = i / values.Count, si = i % values.Count;
         RunStep = i + 1;
+        if (mkey != null && si == 0) {     // hand-set condition: wait for the owner (POST /api/next)
+          nextReq = false; RunPhase = "wait"; RunMsg = mkey + " = " + XJson.Val(mvals[mi]);
+          if (Demo && mkey == "distance_m") { double dm; if (double.TryParse(XJson.Val(mvals[mi]), NumberStyles.Float, IC, out dm)) World.DistanceM = dm; }
+          while (!nextReq && !stopReq && !shutdown) Thread.Sleep(50);
+          RunMsg = "";
+          if (stopReq || shutdown) break;
+        }
         var cfg = Defaults();
         foreach (var kv in pars) cfg[kv.Key] = kv.Value;
-        if (skey != null) cfg[skey] = values[i];
+        if (skey != null) cfg[skey] = values[si];
         var st = new Dictionary<string, object>();
-        st["n"] = i + 1; st["key"] = skey; st["value"] = values[i]; st["cfg"] = cfg; st["wav"] = null; st["rate"] = null;
-        st["metrics"] = null; st["manual"] = new Dictionary<string, object>(); st["time"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", IC); st["err"] = "";
+        st["n"] = i + 1; st["key"] = skey; st["value"] = values[si];
+        st["manualKey"] = mkey; st["manualValue"] = mvals[mi]; st["cfg"] = cfg; st["wav"] = null; st["rate"] = null;
+        st["metrics"] = null; st["manual"] = new Dictionary<string, object>(); if (mkey != null) ((Dictionary<string, object>)st["manual"])[mkey] = mvals[mi]; st["time"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", IC); st["err"] = "";
         st["link"] = cfg.ContainsKey("link") ? XJson.Val(cfg["link"]) : CurrentLink();
         lock (run) steps.Add(st);
         st["warn"] = "";
@@ -1151,8 +1174,8 @@ public class XLab {
     var run = Run; if (run == null) return null;
     var d = new Dictionary<string, object>();
     d["id"] = run["id"]; d["testId"] = run["testId"]; d["title"] = run["title"]; d["state"] = run["state"];
-    d["step"] = RunStep; var sw = run["sweep"] as Dictionary<string, object>;
-    d["steps"] = sw != null && sw["values"] is object[] ? ((object[])sw["values"]).Length : 1;
+    d["step"] = RunStep; var sw = run["sweep"] as Dictionary<string, object>; var ms = run.ContainsKey("manual_sweep") ? run["manual_sweep"] as Dictionary<string, object> : null;
+    d["steps"] = (sw != null && sw["values"] is object[] ? Math.Max(1, ((object[])sw["values"]).Length) : 1) * (ms != null && ms["values"] is object[] ? Math.Max(1, ((object[])ms["values"]).Length) : 1);
     d["phase"] = RunPhase; d["secsLeft"] = RunPhase == "settle" || RunPhase == "record" ? Math.Max(0, Math.Round((phaseEndsMs - NowMs) / 1000, 1)) : 0;
     d["msg"] = RunMsg;
     return d;
@@ -1448,6 +1471,7 @@ public class XWeb {
         Json(ns, e == "" ? "{\"ok\":true,\"runId\":\"" + Esc(Convert.ToString(lab.Run["id"])) + "\"}" : Ok(e)); return;
       }
       case "/api/stop": lab.StopRun(); Json(ns, Ok(null)); return;
+      case "/api/next": Json(ns, Ok(lab.Next() ? null : "run is not waiting")); return;
       case "/api/step": {
         double st = XJson.D(b, "step");
         Json(ns, Ok(lab.SaveStep(XJson.S(b, "runId"), double.IsNaN(st) ? -1 : (int)st, XJson.Sub(b, "fields")))); return;

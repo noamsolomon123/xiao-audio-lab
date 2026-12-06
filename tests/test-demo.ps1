@@ -144,6 +144,27 @@ try {
     Check "freq response points: 125=$($fr.'125') 1000=$($fr.'1000') 4000=$($fr.'4000')" ((IsNum $fr.'1000') -and (IsNum $fr.'125') -and (IsNum $fr.'4000') -and $fr.'1000' -eq 0)
   }
 
+  # ---- manual_sweep: waits for /api/next before each hand-set value ----
+  $tm = @($cat.tests | Where-Object { $_.manual_sweep } | Sort-Object { @($_.manual_sweep.values).Count * [Math]::Max(1, @($_.sweep.values).Count) })[0]
+  if ($tm) {
+    $mv = @($tm.manual_sweep.values); $ns = [Math]::Max(1, @($tm.sweep.values).Count); $tot = $mv.Count * $ns
+    Write-Host "manual_sweep test $($tm.id): $($tm.manual_sweep.field) = $($mv -join ',') x $ns"
+    Check 'next refused when nothing waits' (-not (Post '/api/next' @{}).ok)
+    $r4 = Post '/api/run' @{ testId = $tm.id; stepS = 1.5 }
+    for ($k = 0; $k -lt $mv.Count; $k++) {
+      $want = "$($tm.manual_sweep.field) = $($mv[$k])"
+      Check "waits: phase wait, msg '$want'" (WaitFor { $q = (GetJson '/api/state').run; $q.phase -eq 'wait' -and $q.msg -eq $want } 25)
+      Check 'next accepted' ((Post '/api/next' @{}).ok)
+    }
+    Check 'manual_sweep run finishes' (WaitFor { (GetJson '/api/state').run.state -eq 'done' } (10 + $tot * 5))
+    $q = (GetJson '/api/state').run
+    Check "steps = $tot ($($q.steps))" ($q.steps -eq $tot)
+    $run4 = [IO.File]::ReadAllText((Join-Path $out (($r4.runId -replace '/', '\') + '\run.json')), [Text.Encoding]::UTF8) | ConvertFrom-Json
+    $f = $tm.manual_sweep.field
+    Check "manual prefilled per step ($(@($run4.steps | ForEach-Object { $_.manual.$f }) -join ','))" (@($run4.steps).Count -eq $tot -and "$($run4.steps[$tot - 1].manual.$f)" -eq "$($mv[$mv.Count - 1])" -and $run4.steps[0].manualKey -eq $f)
+  }
+  Check 'units map in state' ((GetJson '/api/state').units.snr_db -eq 'dB')
+
   # ---- stop ----
   $r3 = Post '/api/run' @{ testId = $t.id; stepS = 30 }
   Start-Sleep 2
