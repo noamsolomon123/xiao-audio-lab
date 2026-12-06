@@ -51,7 +51,10 @@ function Post($path, $obj) {
   return ([Text.Encoding]::UTF8.GetString($b) | ConvertFrom-Json)
 }
 # answer any next / input card of the running run (old-style tests now pass through guided cards)
-function Pump { $q = (GetJson '/api/state').run; if ($q -and $q.state -eq 'running' -and $q.guide -and ($q.guide.kind -eq 'next' -or $q.guide.kind -eq 'input')) { $null = Post '/api/next' @{} }; return $q }
+function Hands($g) {   # the owner's hands on the simulated USB cable for auto cards
+  if ($g.wait -eq 'mic_usb_off') { $null = Post '/api/demo/usb' @{ on = $false } } elseif ($g.wait -eq 'mic_usb_on') { $null = Post '/api/demo/usb' @{ on = $true } }
+}
+function Pump { $q = (GetJson '/api/state').run; if ($q -and $q.state -eq 'running' -and $q.guide) { if ($q.guide.kind -eq 'next' -or $q.guide.kind -eq 'input') { $null = Post '/api/next' @{} } else { Hands $q.guide } }; return $q }
 function WaitFor([scriptblock]$cond, $secs) { $t = 0; while ($t -lt $secs * 4) { try { if (& $cond) { return $true } } catch { }; Start-Sleep -Milliseconds 250; $t++ }; return $false }
 
 $pids = @()
@@ -111,6 +114,7 @@ try {
   Check 'second run refused while running' (-not (Post '/api/run' @{ testId = $t.id }).ok)
   Check 'run state shows running' ((GetJson '/api/state').run.state -eq 'running')
   Check 'run finishes' (WaitFor { (Pump).state -eq 'done' } (20 + $nv * 8))
+  $null = Post '/api/demo/usb' @{ on = $true }
   $rs = (GetJson '/api/state').run
   Check "run state: step $($rs.step)/$($rs.steps)" ($rs.step -eq $nv -and $rs.steps -eq $nv)
   $rdir = Join-Path $out ($r.runId -replace '/', '\')
@@ -173,10 +177,11 @@ try {
     $r4 = Post '/api/run' @{ testId = $tm.id; stepS = 1.5 }
     for ($k = 0; $k -lt $mv.Count; $k++) {
       $want = "$($tm.manual_sweep.field) = $($mv[$k])"
-      Check "waits: phase wait, msg '$want'" (WaitFor { $q = (GetJson '/api/state').run; if ($q.phase -eq 'wait' -and $q.msg -eq $want) { return $true }; if ($q.guide -and ($q.guide.kind -eq 'input' -or $q.guide.kind -eq 'next')) { $null = Post '/api/next' @{} }; $false } 25)
+      Check "waits: phase wait, msg '$want'" (WaitFor { $q = (GetJson '/api/state').run; if ($q.phase -eq 'wait' -and $q.msg -eq $want) { return $true }; if ($q.guide -and ($q.guide.kind -eq 'input' -or $q.guide.kind -eq 'next')) { $null = Post '/api/next' @{} } elseif ($q.guide) { Hands $q.guide }; $false } 25)
       Check 'next accepted' ((Post '/api/next' @{}).ok)
     }
     Check 'manual_sweep run finishes' (WaitFor { (Pump).state -eq 'done' } (10 + $tot * 5))
+    $null = Post '/api/demo/usb' @{ on = $true }
     $q = (GetJson '/api/state').run
     Check "steps = $tot ($($q.steps))" ($q.steps -eq $tot)
     $run4 = [IO.File]::ReadAllText((Join-Path $out (($r4.runId -replace '/', '\') + '\run.json')), [Text.Encoding]::UTF8) | ConvertFrom-Json

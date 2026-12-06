@@ -1295,6 +1295,14 @@ public class XLab {
       bool plugs = mode == "power" && (Cable == "regular" || unplug);
       cardOf = on + rounds * (total * (eachOn + (manual.Count > 0 ? 1 : 0) + (plugs ? 2 : 0)) + (mkey != null ? mvals.Count : 0)) + finOn + (plugs ? 1 : 0);
 
+      // radio test with the mic still on USB: put it on the test's radio link (and save) before the prep cards
+      // ask to unplug it, otherwise it would wake up on its old link (e.g. usb) and never join the dongle
+      if (mode == "radio" && MicOnUsb()) {
+        var c0 = Defaults(); foreach (var kv in pars) c0[kv.Key] = kv.Value; if (skey != null) c0[skey] = values[0];
+        RunPhase = "config"; phaseEndsMs = NowMs + ConfirmMs;
+        SetGuide("countdown", "\u05e9\u05d5\u05dc\u05d7 \u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05dc{mic} \u05d5\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8", "countdown", null, null, "");
+        string e0 = SendConfig(c0, true); if (e0 != "") Note(e0);
+      }
       foreach (var c in prep) CatalogCard(c, null);
       for (int rd = 1; rd <= rounds; rd++) {
         roundNo = rd;
