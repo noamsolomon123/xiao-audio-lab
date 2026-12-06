@@ -18,13 +18,14 @@ exit /b
 #   3. Opens the lab in the browser: flash boards, run tests, live view, results + CSV
 #  Modes (first argument or XAL_MODE): menu | build | open | demo        XAL_NOBROWSER=1: no browser
 #  XAL_PORT = web port (default 8790)   XAL_RESULTS = results folder (default: next to this file)
+#  Test hooks: XAL_CATALOG = catalog json file instead of the built-in one, XAL_SETTLE_MS, XAL_CONFIRM_MS
 # ============================================================================
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference    = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$LabVersion      = '0.1.0'      # bump on every release
+$LabVersion      = '0.2.0'      # bump on every release
 $FirmwareVersion = '0.1'        # bump when the firmware changes (the lab then shows a flash banner)
 $LabPort = 8790
 if ($env:XAL_PORT) { $LabPort = [int]$env:XAL_PORT }
@@ -34,6 +35,7 @@ $Data      = Join-Path $env:LOCALAPPDATA 'XiaoAudioLab'
 $SketchDir = Join-Path $Data 'xal'
 $BuildDir  = Join-Path $Data 'build'
 $Fqbn      = 'esp32:esp32:XIAO_ESP32S3:PSRAM=opi,USBMode=hwcdc,CDCOnBoot=default'
+$CoreVer   = '3.3.12'       # pinned ESP32 core (H8): the firmware is built and tested against this one
 $Results   = if ($env:XAL_RESULTS) { $env:XAL_RESULTS } else { Join-Path $Root 'results' }
 
 # arduino-cli + ESP32 core: reuse XIAO-CAM's install if it is there (no second 1 GB download)
@@ -90,11 +92,11 @@ function Install-Tools {
     Remove-Item $zip
     Ok "arduino-cli ready"
   }
-  $installed = (& $Cli core list 2>$null | Out-String) -match 'esp32:esp32'
+  $installed = (& $Cli core list 2>$null | Out-String) -match ('esp32:esp32\s+' + [regex]::Escape($CoreVer))
   if (-not $installed) {
-    Say "Installing the ESP32 board package (first time only, ~1 GB, can take 5-15 min)"
+    Say "Installing the ESP32 board package $CoreVer (first time only, ~1 GB, can take 5-15 min)"
     Run-Arduino core update-index
-    Run-Arduino core install esp32:esp32
+    Run-Arduino core install "esp32:esp32@$CoreVer"
     Ok "ESP32 package ready"
   }
 }
@@ -126,11 +128,12 @@ function Start-Lab([bool]$demo) {
   if (-not ('XLab' -as [type])) { Add-Type -TypeDefinition $LabCs -ReferencedAssemblies System.Management, System.Web.Extensions, System.Net, System.Windows.Forms }
   $lab = New-Object XLab
   $lab.Html = From-B64 $UiB64
-  $lab.CatalogJson = From-B64 $CatalogB64
+  $lab.CatalogJson = if ($env:XAL_CATALOG) { [IO.File]::ReadAllText($env:XAL_CATALOG, [Text.Encoding]::UTF8) } else { From-B64 $CatalogB64 }
   $lab.Version = $LabVersion; $lab.FwExpected = $FirmwareVersion; $lab.Demo = $demo
   $lab.ResultsDir = $Results
   $lab.Cli = $Cli; $lab.Fqbn = $Fqbn; $lab.BuildDir = $BuildDir; $lab.SketchDir = $SketchDir
-  if ($env:XAL_SETTLE_MS) { $lab.SettleMs = [int]$env:XAL_SETTLE_MS }
+  if ($env:XAL_SETTLE_MS) { $lab.SettleMs = [int]$env:XAL_SETTLE_MS; $lab.SettleForce = $true }
+  if ($env:XAL_CONFIRM_MS) { $lab.ConfirmMs = [int]$env:XAL_CONFIRM_MS }
   [XLab]::HookConsole($lab)
   $lab.Start()
   $web = New-Object XWeb $lab

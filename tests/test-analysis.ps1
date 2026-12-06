@@ -102,4 +102,31 @@ $pkt = [XPacket]::BuildAudio(77, 123456, 16000, 0, 0, -61, $pl)
 $a = [XPacket]::ParseAudio($pkt, 0, $pkt.Length)
 Check "XAUD parse seq=$($a.Seq) rate=$($a.Rate) rssi=$($a.Rssi) n=$($a.Pcm.Length)" ($a.Seq -eq 77 -and $a.TxMs -eq 123456 -and $a.Rate -eq 16000 -and $a.Rssi -eq -61 -and $a.Pcm.Length -eq 160 -and $a.Pcm[5] -eq $t2[5])
 
+# ---- ClickOnsets: local (per-second window) threshold finds a quiet click after a loud one (H12) ----
+$cx = New-Object 'Int16[]' (3 * $rate)
+$cx[[int](0.2 * $rate)] = 20000; $cx[[int](1.3 * $rate)] = 3000; $cx[[int](2.4 * $rate)] = 1500
+$on = @([XAnalysis]::ClickOnsets($cx, $rate))
+Check "ClickOnsets local threshold: 3 clicks of 20000/3000/1500 found (got $($on -join ','))" ($on.Count -eq 3 -and $on[1] -eq [int](1.3 * $rate))
+$cq = New-Object 'Int16[]' (2 * $rate); $cq[100] = 500
+Check 'ClickOnsets ignores a window below 1000' (@([XAnalysis]::ClickOnsets($cq, $rate)).Count -eq 0)
+
+# ---- LossStats: leading / trailing gaps count as dropouts, no frames = 100 % loss (H3) ----
+function L($seq, $t, $s, $e) {
+  $sl = New-Object 'System.Collections.Generic.List[long]'; foreach ($v in $seq) { $sl.Add([long]$v) }
+  $tl = New-Object 'System.Collections.Generic.List[double]'; foreach ($v in $t) { $tl.Add([double]$v) }
+  return [XAnalysis]::LossStats($sl, $tl, $s, $e, 20)
+}
+$seq = 0..49; $t = $seq | ForEach-Object { 1000 + $_ * 20 }      # 1 s of 20 ms frames, from 1000 to 1980 ms
+$ls = L $seq $t 1000 2000
+Check "LossStats clean: loss 0, dropouts 0 ($($ls['loss_pct']) / $($ls['dropouts']))" ($ls['loss_pct'] -eq 0 -and $ls['dropouts'] -eq 0)
+$ls = L $seq $t 500 2000
+Check "LossStats leading gap 500 ms = 1 dropout of 500 ms ($($ls['dropouts']) / $($ls['dropout_max_ms']))" ($ls['dropouts'] -eq 1 -and $ls['dropout_max_ms'] -eq 500)
+$ls = L $seq $t 1000 3000
+Check "LossStats trailing gap ~1020 ms = 1 dropout ($($ls['dropouts']) / $($ls['dropout_max_ms']))" ($ls['dropouts'] -eq 1 -and $ls['dropout_max_ms'] -eq 1020)
+$seq2 = @(0..9) + @(20..49); $t2b = $seq2 | ForEach-Object { 1000 + $_ * 20 }
+$ls = L $seq2 $t2b 1000 2000
+Check "LossStats 10 lost of 50 = 20 % ($($ls['loss_pct']) %, lost $($ls['lost']))" ($ls['loss_pct'] -eq 20 -and $ls['lost'] -eq 10 -and $ls['dropouts'] -eq 1)
+$ls = L @() @() 1000 4000
+Check "LossStats no frames: loss 100 %, 1 dropout of 3000 ms ($($ls['loss_pct']) / $($ls['dropouts']) / $($ls['dropout_max_ms']))" ($ls['loss_pct'] -eq 100 -and $ls['dropouts'] -eq 1 -and $ls['dropout_max_ms'] -eq 3000)
+
 if ($fail) { Write-Host "$fail FAILED" -ForegroundColor Red; exit 1 } else { Write-Host 'ALL PASS' -ForegroundColor Green }

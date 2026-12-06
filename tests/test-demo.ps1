@@ -15,10 +15,28 @@ $out = Join-Path $env:TEMP ("xal-demo-" + [guid]::NewGuid().ToString('N').Substr
 New-Item -ItemType Directory $out | Out-Null
 $base = "http://127.0.0.1:$port"
 
+# catalog = the real one + small guided test entries (mode / record / prep / each / finish / repeat / settle_s / gear)
+$extra = @'
+{ "id": "zz-power", "stage": 1, "title": "guided power test", "mode": "power", "record": false, "settle_s": 15, "repeat": 2,
+  "gear": ["supply", "meter A"], "params": { "link": "usb", "radio": 0, "stream": 0, "src": "silence" },
+  "sweep": { "key": "cpu", "values": [80, 160] }, "step_s": 1, "signal": "none", "metrics": ["temp_c"], "manual": ["mA_avg", "V", "notes"],
+  "prep": [ { "text": "supply 3.90 V, limit 500 mA", "wait": "next" }, { "text": "regular cable only", "wait": "next", "cable": "regular" } ],
+  "each": [ { "text": "cpu {value} MHz: meter A on mA", "wait": "next" } ],
+  "finish": [ { "text": "supply off", "wait": "next" } ] },
+{ "id": "zz-usb", "stage": 2, "title": "guided usb test", "mode": "usb", "params": { "link": "usb", "txpwr": 7, "src": "tone" },
+  "step_s": 1, "signal": "none", "metrics": ["level_dbfs"], "manual": [] },
+'@
+$catText = [IO.File]::ReadAllText((Join-Path $repo 'src\tests.json'), [Text.Encoding]::UTF8)
+$mt = [regex]::Match($catText, '"tests"\s*:\s*\[')
+if (-not $mt.Success) { throw 'src\tests.json has no "tests" array' }
+$catFile = Join-Path $out 'catalog-test.json'
+[IO.File]::WriteAllText($catFile, $catText.Insert($mt.Index + $mt.Length, "`n" + $extra + "`n"), (New-Object Text.UTF8Encoding $false))
+$null = [IO.File]::ReadAllText($catFile, [Text.Encoding]::UTF8) | ConvertFrom-Json   # must parse
+
 $psi = New-Object Diagnostics.ProcessStartInfo 'cmd.exe', ('/c "' + $bat + '"')
 $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
 $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.RedirectStandardInput = $true
-foreach ($kv in @{ XAL_MODE = 'demo'; XAL_NOBROWSER = '1'; XAL_PORT = "$port"; XAL_RESULTS = $out; XAL_SETTLE_MS = '600' }.GetEnumerator()) { $psi.EnvironmentVariables[$kv.Key] = $kv.Value }
+foreach ($kv in @{ XAL_MODE = 'demo'; XAL_NOBROWSER = '1'; XAL_PORT = "$port"; XAL_RESULTS = $out; XAL_SETTLE_MS = '600'; XAL_CONFIRM_MS = '2500'; XAL_CATALOG = $catFile }.GetEnumerator()) { $psi.EnvironmentVariables[$kv.Key] = $kv.Value }
 $proc = [Diagnostics.Process]::Start($psi)
 $proc.StandardInput.Close()
 $logOut = $proc.StandardOutput.ReadToEndAsync(); $logErr = $proc.StandardError.ReadToEndAsync()
@@ -32,6 +50,8 @@ function Post($path, $obj) {
   $b = $c.UploadData("$base$path", 'POST', [Text.Encoding]::UTF8.GetBytes(($obj | ConvertTo-Json -Depth 6 -Compress)))
   return ([Text.Encoding]::UTF8.GetString($b) | ConvertFrom-Json)
 }
+# answer any next / input card of the running run (old-style tests now pass through guided cards)
+function Pump { $q = (GetJson '/api/state').run; if ($q -and $q.state -eq 'running' -and $q.guide -and ($q.guide.kind -eq 'next' -or $q.guide.kind -eq 'input')) { $null = Post '/api/next' @{} }; return $q }
 function WaitFor([scriptblock]$cond, $secs) { $t = 0; while ($t -lt $secs * 4) { try { if (& $cond) { return $true } } catch { }; Start-Sleep -Milliseconds 250; $t++ }; return $false }
 
 $pids = @()
@@ -50,7 +70,7 @@ try {
   $html = [Text.Encoding]::UTF8.GetString((GetBytes '/'))
   Check 'GET / serves the UI' ($html -match '<html' -and $html -match 'dir="rtl"')
   $cat = GetJson '/api/catalog'
-  Check "catalog: $(@($cat.tests).Count) tests, $(@($cat.stages).Count) stages" (@($cat.tests).Count -gt 0 -and @($cat.stages).Count -eq 6)
+  Check "catalog: $(@($cat.tests).Count) tests, $(@($cat.stages).Count) stages" (@($cat.tests).Count -gt 0 -and @($cat.stages).Count -ge 6)
 
   # ---- live pcm ----
   Check 'live pcm arrives' (WaitFor { (GetJson '/api/live/pcm?since=0').samples.Count -gt 100 } 10)
@@ -82,15 +102,15 @@ try {
   Check 'bad flash role refused' (-not (Post '/api/flash' @{ port = $tx.port; role = 'xx' }).ok)
 
   # ---- one sweep test end to end ----
-  $t = @($cat.tests | Where-Object { $_.sweep -and $_.sweep.key -eq 'src' -and @($_.sweep.values) -contains 'tone' })[0]
-  if (-not $t) { $t = @($cat.tests | Where-Object { $_.sweep })[0] }
+  $t = @($cat.tests | Where-Object { $_.id -notlike 'zz-*' -and $_.sweep -and $_.sweep.key -eq 'src' -and @($_.sweep.values) -contains 'tone' })[0]
+  if (-not $t) { $t = @($cat.tests | Where-Object { $_.id -notlike 'zz-*' -and $_.sweep })[0] }
   $nv = @($t.sweep.values).Count
   Write-Host "running sweep test $($t.id) ($($t.sweep.key) = $(@($t.sweep.values) -join ','))"
   $r = Post '/api/run' @{ testId = $t.id; stepS = 3 }
   Check "run starts (runId $($r.runId))" ($r.ok -and $r.runId)
   Check 'second run refused while running' (-not (Post '/api/run' @{ testId = $t.id }).ok)
   Check 'run state shows running' ((GetJson '/api/state').run.state -eq 'running')
-  Check 'run finishes' (WaitFor { (GetJson '/api/state').run.state -eq 'done' } (20 + $nv * 8))
+  Check 'run finishes' (WaitFor { (Pump).state -eq 'done' } (20 + $nv * 8))
   $rs = (GetJson '/api/state').run
   Check "run state: step $($rs.step)/$($rs.steps)" ($rs.step -eq $nv -and $rs.steps -eq $nv)
   $rdir = Join-Path $out ($r.runId -replace '/', '\')
@@ -138,7 +158,7 @@ try {
   $ts = @($cat.tests | Where-Object { $_.signal -eq 'sweep' -and -not $_.sweep })[0]
   if ($ts) {
     $r2 = Post '/api/run' @{ testId = $ts.id; stepS = 6 }
-    Check "sweep-signal run $($ts.id) finishes" ($r2.ok -and (WaitFor { (GetJson '/api/state').run.state -eq 'done' } 30))
+    Check "sweep-signal run $($ts.id) finishes" ($r2.ok -and (WaitFor { (Pump).state -eq 'done' } 30))
     $run2 = [IO.File]::ReadAllText((Join-Path $out (($r2.runId -replace '/', '\') + '\run.json')), [Text.Encoding]::UTF8) | ConvertFrom-Json
     $fr = $run2.steps[0].metrics.fr
     Check "freq response points: 125=$($fr.'125') 1000=$($fr.'1000') 4000=$($fr.'4000')" ((IsNum $fr.'1000') -and (IsNum $fr.'125') -and (IsNum $fr.'4000') -and $fr.'1000' -eq 0)
@@ -153,10 +173,10 @@ try {
     $r4 = Post '/api/run' @{ testId = $tm.id; stepS = 1.5 }
     for ($k = 0; $k -lt $mv.Count; $k++) {
       $want = "$($tm.manual_sweep.field) = $($mv[$k])"
-      Check "waits: phase wait, msg '$want'" (WaitFor { $q = (GetJson '/api/state').run; $q.phase -eq 'wait' -and $q.msg -eq $want } 25)
+      Check "waits: phase wait, msg '$want'" (WaitFor { $q = (GetJson '/api/state').run; if ($q.phase -eq 'wait' -and $q.msg -eq $want) { return $true }; if ($q.guide -and ($q.guide.kind -eq 'input' -or $q.guide.kind -eq 'next')) { $null = Post '/api/next' @{} }; $false } 25)
       Check 'next accepted' ((Post '/api/next' @{}).ok)
     }
-    Check 'manual_sweep run finishes' (WaitFor { (GetJson '/api/state').run.state -eq 'done' } (10 + $tot * 5))
+    Check 'manual_sweep run finishes' (WaitFor { (Pump).state -eq 'done' } (10 + $tot * 5))
     $q = (GetJson '/api/state').run
     Check "steps = $tot ($($q.steps))" ($q.steps -eq $tot)
     $run4 = [IO.File]::ReadAllText((Join-Path $out (($r4.runId -replace '/', '\') + '\run.json')), [Text.Encoding]::UTF8) | ConvertFrom-Json
@@ -182,6 +202,98 @@ try {
   Check "snapshot saved ($($sn.runId))" ($sn.ok -and (Test-Path $snf))
   $snr = [IO.File]::ReadAllText($snf, [Text.Encoding]::UTF8) | ConvertFrom-Json
   Check 'snapshot has metrics + notes' ($snr.testId -eq 'live' -and $snr.notes -eq 'snap' -and (IsNum $snr.steps[0].metrics.level_dbfs))
+
+  # ==== v0.2 guided mode ====
+  function Raw($req) { try { $c = New-Object Net.Sockets.TcpClient('127.0.0.1', $port); $s = $c.GetStream(); $bb = [Text.Encoding]::ASCII.GetBytes($req); $s.Write($bb, 0, $bb.Length); $rd = New-Object IO.StreamReader($s); $x = $rd.ReadToEnd(); $c.Close(); return $x } catch { return "error: $($_.Exception.Message)" } }
+  $hdr = Raw "POST /api/stop HTTP/1.1`r`nHost: 127.0.0.1:$port`r`nContent-Length: 2`r`n`r`n{}"
+  Check "POST without Content-Type refused ($(($hdr -split "`r`n")[0]))" ($hdr -match '^HTTP/1.1 415')
+  $hdr = Raw "GET /api/state HTTP/1.1`r`nHost: evil.example:$port`r`n`r`n"
+  Check "foreign Host refused ($(($hdr -split "`r`n")[0]))" ($hdr -match '^HTTP/1.1 403')
+  $hdr = Raw "GET /api/state HTTP/1.1`r`nHost: localhost:$port`r`n`r`n"
+  Check 'Host localhost accepted' ($hdr -match '^HTTP/1.1 200')
+
+  # settings
+  Check 'settings default cable = cut' ((GetJson '/api/settings').cable -eq 'cut')
+  Check 'bad cable refused' (-not (Post '/api/settings' @{ cable = 'xx' }).ok)
+  Check 'retry / skip refused when no error card' (-not (Post '/api/retry' @{}).ok -and -not (Post '/api/skip' @{}).ok)
+
+  # drive a guided run: answer next / input cards, play the owner's hands on the simulated USB / supply
+  function Drive($secs, $log) {
+    $end = (Get-Date).AddSeconds($secs); $last = ''
+    while ((Get-Date) -lt $end) {
+      $s = GetJson '/api/state'; $q = $s.run
+      if (-not $q -or $q.state -ne 'running') { return $q.state }
+      $g = $q.guide
+      if ($g) {
+        $key = "$($g.card)/$($g.kind)/$($g.wait)"
+        if ($key -ne $last) { $last = $key; $log.Add("$($g.kind):$($g.wait)") | Out-Null; if ($g.kind -eq 'input' -and -not $script:sample) { $script:sample = $q | ConvertTo-Json -Depth 6 } }
+        switch ($g.wait) {
+          'next' { $null = Post '/api/next' @{} }
+          'input' { $null = Post '/api/next' @{ fields = @{ mA_avg = 42.5; V = 3.9 } } }
+          'mic_usb_off' { $null = Post '/api/demo/usb' @{ on = $false } }
+          'mic_usb_on' { $null = Post '/api/demo/usb' @{ on = $true } }
+        }
+      }
+      Start-Sleep -Milliseconds 150
+    }
+    return 'timeout'
+  }
+  function LoadRunJson($id) { return ([IO.File]::ReadAllText((Join-Path $out (($id -replace '/', '\') + '\run.json')), [Text.Encoding]::UTF8) | ConvertFrom-Json) }
+
+  # power test, cut cable: nothing is plugged / unplugged; 2 rounds x 2 steps, record:false, input form per step
+  $log = New-Object Collections.ArrayList
+  $rp = Post '/api/run' @{ testId = 'zz-power' }
+  Check "power run (cut) starts ($($rp.runId) $($rp.err))" ($rp.ok)
+  $st1 = Drive 60 $log
+  Check "power run (cut) done ($st1), cards: $($log -join ' ')" ($st1 -eq 'done')
+  Check 'cut: no plug / unplug cards, regular-only prep card skipped' (-not ($log -match 'mic_usb') -and @($log | Where-Object { $_ -eq 'next:next' }).Count -eq 1 + 4 + 1)
+  $pr = LoadRunJson $rp.runId
+  Check "power run.json: 4 rows, rounds 1,1,2,2, manual saved, no audio errors ($(@($pr.steps | ForEach-Object { "$($_.round):$($_.value):$($_.manual.mA_avg):'$($_.err)'" }) -join ' '))" (@($pr.steps).Count -eq 4 -and "$(@($pr.steps | ForEach-Object { $_.round }) -join ',')" -eq '1,1,2,2' -and @($pr.steps | Where-Object { $_.manual.mA_avg -eq 42.5 -and $_.manual.V -eq 3.9 -and $_.err -eq '' -and $null -eq $_.wav -and $null -eq $_.metrics.loss_pct }).Count -eq 4 -and $pr.state -eq 'done' -and $pr.mode -eq 'power')
+  Check "power run applied cpu on the mic (step 2 cfg.cpu $($pr.steps[1].cfg.cpu))" ($pr.steps[1].cfg.cpu -eq 160)
+  Check 'defaults restored on the mic after the power test' (WaitFor { $m = (GetJson '/api/state').boards | Where-Object { $_.role -eq 'tx' }; $m.sta.cfg.radio -eq 1 -and $m.sta.cfg.stream -eq 1 -and $m.sta.cfg.link -eq 'espnow' } 6)
+  if ($script:sample) { Write-Host "---- run sample (input card) ----`n$script:sample" }
+
+  # power test, regular cable: plug -> config + save -> unplug, per step; plug back at the end
+  Check 'settings: cable regular' ((Post '/api/settings' @{ cable = 'regular' }).ok -and (GetJson '/api/settings').cable -eq 'regular' -and (Test-Path (Join-Path $out 'settings.json')))
+  $log = New-Object Collections.ArrayList
+  $rp2 = Post '/api/run' @{ testId = 'zz-power' }
+  Check "power run (regular) starts ($($rp2.err))" ($rp2.ok)
+  $st2 = Drive 90 $log
+  Check "power run (regular) done ($st2), cards: $($log -join ' ')" ($st2 -eq 'done')
+  Check "regular: unplug card per step (4), plug card for steps 2-4 + end (4) ($(@($log -match 'mic_usb_off').Count) / $(@($log -match 'mic_usb_on').Count))" (@($log -match 'mic_usb_off').Count -eq 4 -and @($log -match 'mic_usb_on').Count -eq 4 -and @($log | Where-Object { $_ -eq 'next:next' }).Count -eq 2 + 4 + 1)
+  $pr2 = LoadRunJson $rp2.runId
+  Check "regular run.json: 4 ok rows, cable regular ($($pr2.cable))" (@($pr2.steps | Where-Object { $_.err -eq '' }).Count -eq 4 -and $pr2.cable -eq 'regular')
+  Check 'mic back on USB after the run' (WaitFor { $s = GetJson '/api/state'; $s.sim.micVisible -and @($s.boards | Where-Object { $_.role -eq 'tx' }).Count -eq 1 } 6)
+  $null = Post '/api/settings' @{ cable = 'cut' }
+
+  # config not confirmed -> error card -> retry
+  Check 'demo: mic drops config lines' ((Post '/api/demo/deaf' @{ on = $true }).ok)
+  $ru = Post '/api/run' @{ testId = 'zz-usb' }
+  Check "usb run starts ($($ru.err))" ($ru.ok)
+  Check 'error card: config not confirmed' (WaitFor { $g = (GetJson '/api/state').run.guide; $g.kind -eq 'error' -and $g.err -match '[֐-׿]' } 15)
+  $null = Post '/api/demo/deaf' @{ on = $false }
+  Check 'retry accepted' ((Post '/api/retry' @{}).ok)
+  Check 'usb run done after retry' (WaitFor { (Pump).state -eq 'done' } 20)
+  $pu = LoadRunJson $ru.runId
+  Check "retried step ok, txpwr 7 on the mic (err '$($pu.steps[0].err)')" ($pu.steps[0].err -eq '' -and @($pu.steps).Count -eq 1 -and $pu.steps[0].metrics.level_dbfs -is [object])
+  # skip -> every step failed -> state failed
+  $null = Post '/api/cmd' @{ port = $tx.port; line = 'set txpwr 20' }; $null = Post '/api/cmd' @{ port = $tx.port; line = 'apply' }
+  $null = Post '/api/demo/deaf' @{ on = $true }
+  $ru2 = Post '/api/run' @{ testId = 'zz-usb' }
+  Check 'error card again' (WaitFor { (GetJson '/api/state').run.guide.kind -eq 'error' } 15)
+  Check 'skip accepted' ((Post '/api/skip' @{}).ok)
+  Check "all steps failed -> state failed" (WaitFor { (GetJson '/api/state').run.state -eq 'failed' } 10)
+  $null = Post '/api/demo/deaf' @{ on = $false }
+
+  # preflight: mic gone (USB out, supply off) -> usb-mode run refused with a Hebrew reason
+  $null = Post '/api/demo/usb' @{ on = $false }; $null = Post '/api/demo/supply' @{ on = $false }
+  Check 'mic disappears from USB' (WaitFor { $s = GetJson '/api/state'; -not $s.sim.micPowered -and @($s.boards | Where-Object { $_.role -eq 'tx' }).Count -eq 0 } 6)
+  $rf = Post '/api/run' @{ testId = 'zz-usb' }
+  Check "preflight refuses ($($rf.err))" (-not $rf.ok -and $rf.err -match '[֐-׿]' -and $rf.err -match 'USB')
+  $null = Post '/api/demo/usb' @{ on = $true }
+  Check 'cut cable without supply: mic still not visible' (-not (WaitFor { @((GetJson '/api/state').boards | Where-Object { $_.role -eq 'tx' }).Count -eq 1 } 3))
+  $null = Post '/api/demo/supply' @{ on = $true }
+  Check 'supply on: mic back on USB' (WaitFor { @((GetJson '/api/state').boards | Where-Object { $_.role -eq 'tx' -and $_.sta }).Count -eq 1 } 6)
 
   Check 'unknown endpoint -> 404' ($(try { $null = GetBytes '/api/nope'; $false } catch { $true }))
 } finally {

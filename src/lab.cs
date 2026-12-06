@@ -330,13 +330,40 @@ public static class XAnalysis {
     return res;
   }
 
-  // sample indices where a click starts (above half the peak, at least 0.5 s apart)
+  // sample indices where a click starts: local threshold = half the peak of its own 1 s window (H12),
+  // so one loud click does not hide quieter ones; at least 0.5 s apart
   public static List<int> ClickOnsets(short[] x, int rate) {
-    var r = new List<int>(); int pk = 0; foreach (short v in x) pk = Math.Max(pk, Math.Abs((int)v));
-    if (pk < 1000) return r;
-    int th = pk / 2, last = -rate;
-    for (int i = 0; i < x.Length; i++) if (Math.Abs((int)x[i]) >= th && i - last > rate / 2) { r.Add(i); last = i; }
+    var r = new List<int>(); if (rate <= 0) return r;
+    int last = -rate;
+    for (int w = 0; w < x.Length; w += rate) {
+      int end = Math.Min(x.Length, w + rate), pk = 0;
+      for (int i = w; i < end; i++) pk = Math.Max(pk, Math.Abs((int)x[i]));
+      if (pk < 1000) continue;
+      int th = pk / 2;
+      for (int i = w; i < end; i++) if (Math.Abs((int)x[i]) >= th && i - last > rate / 2) { r.Add(i); last = i; }
+    }
     return r;
+  }
+
+  // frame loss / dropouts of one recording (H3). Leading (start -> first frame) and trailing (last frame -> end)
+  // gaps count as dropouts too. No frames at all = 100 % loss, 1 dropout as long as the recording.
+  public static Dictionary<string, object> LossStats(IList<long> seq, IList<double> pcMs, double startMs, double endMs, double frameMs) {
+    var m = new Dictionary<string, object>();
+    int n = Math.Min(seq.Count, pcMs.Count);
+    double stall = Math.Max(100, 4 * frameMs);
+    if (n == 0) { m["loss_pct"] = 100.0; m["lost"] = 0L; m["dropouts"] = 1; m["dropout_max_ms"] = Num(Math.Max(0, endMs - startMs)); return m; }
+    long lost = 0; int drops = 0; double dropMax = 0;
+    double lead = pcMs[0] - startMs; if (lead > stall) { drops++; dropMax = Math.Max(dropMax, lead); }
+    for (int i = 1; i < n; i++) {
+      long gap = seq[i] - seq[i - 1] - 1;
+      double dt = pcMs[i] - pcMs[i - 1];
+      bool st = dt > stall;
+      if (gap > 0 && gap < 100000) lost += gap;
+      if ((gap > 0 && gap < 100000) || st) { drops++; dropMax = Math.Max(dropMax, Math.Max(gap > 0 && gap < 100000 ? (gap + 1) * frameMs : 0, dt)); }
+    }
+    double trail = endMs - pcMs[n - 1]; if (trail > stall) { drops++; dropMax = Math.Max(dropMax, trail); }
+    m["loss_pct"] = Num(100.0 * lost / (lost + n)); m["lost"] = lost; m["dropouts"] = drops; m["dropout_max_ms"] = Num(dropMax);
+    return m;
   }
 
   public static object Num(double d) { return (double.IsNaN(d) || double.IsInfinity(d)) ? null : (object)Math.Round(d, 3); }
@@ -577,7 +604,8 @@ public class XSerialBoard : XBoard {
 // ============================================================================
 public class XDemoBoard : XBoard {
   public XDemoWorld World; public string RoleNow = "tx", FwNow = "";
-  public Dictionary<string, string> Cfg, Act; public string MacNow; public double UpAt = XLab.NowMs, OffUntil = 0;
+  public Dictionary<string, string> Cfg, Act, Saved; public string MacNow; public double UpAt = XLab.NowMs, OffUntil = 0;
+  public bool Mic; public int Applied;   // Mic = the S3 Sense (its power / USB are simulated)
   public long RxPkts, LostPkts, Clips; public double JitterMs, RttMs = -1; public int LastRssi;
   public override bool Send(string line) { if (Gone) return false; World.Cmd(this, line, false); return true; }
 }
@@ -596,10 +624,11 @@ public class XDemoWorld {
     this.lab = lab;
     Boards.Add(Make("DEMO1", "S3 Sense", "tx", "34:85:18:A1:00:01"));
     Boards.Add(Make("DEMO2", "S3", "rx", "34:85:18:A1:00:02"));
+    Boards[0].Mic = true;
   }
   XDemoBoard Make(string port, string model, string role, string mac) {
     var b = new XDemoBoard(); b.Lab = lab; b.World = this; b.Port = port; b.Model = model; b.RoleNow = role; b.MacNow = mac; b.FwNow = lab.FwExpected;
-    b.Cfg = Parse(Defaults); b.Act = Parse(Defaults);
+    b.Cfg = Parse(Defaults); b.Act = Parse(Defaults); b.Saved = Parse(Defaults);
     return b;
   }
   static Dictionary<string, string> Parse(string s) { var d = new Dictionary<string, string>(); foreach (string kv in s.Split(',')) { string[] p = kv.Split('='); d[p[0]] = p[1]; } return d; }
@@ -607,7 +636,20 @@ public class XDemoWorld {
   public void Stop() { running = false; }
   XDemoBoard Tx { get { foreach (var b in Boards) if (b.RoleNow == "tx" && !Off(b)) return b; return null; } }
   XDemoBoard Rx { get { foreach (var b in Boards) if (b.RoleNow == "rx" && !Off(b)) return b; return null; } }
-  bool Off(XDemoBoard b) { return XLab.NowMs < b.OffUntil; }
+  bool Off(XDemoBoard b) { return XLab.NowMs < b.OffUntil || (b.Mic && !MicPowered); }
+
+  // simulated bench: the mic's USB cable and the bench supply. Powered by the supply, or by USB 5 V when the
+  // cable is a regular one (the cut cable carries data only). Visible on USB = USB in and powered.
+  public volatile bool UsbOn = true, SupplyOn = true, Deaf = false;
+  public bool MicPowered { get { return SupplyOn || (UsbOn && lab.Cable == "regular"); } }
+  public bool MicVisible { get { return UsbOn && MicPowered; } }
+  bool wasPowered = true, wasVisible = true;
+  void SimTick() {
+    XDemoBoard m = Boards[0]; bool p = MicPowered, v = MicVisible;
+    if (p && !wasPowered) { lock (l) { m.UpAt = XLab.NowMs; m.Cfg = new Dictionary<string, string>(m.Saved); m.Act = new Dictionary<string, string>(m.Saved); } }
+    if (v != wasVisible) lab.DemoSetVisible(m, v);
+    wasPowered = p; wasVisible = v;
+  }
 
   static bool Valid(string k, string v) {
     int n; bool num = int.TryParse(v, out n);
@@ -642,6 +684,7 @@ public class XDemoWorld {
   public void Cmd(XDemoBoard b, string line, bool relayed) {
     if (Off(b)) return;
     string[] p = line.Trim().Split(new[] { ' ' }, 3);
+    if (b.Mic && Deaf && (p[0] == "set" || p[0] == "apply")) return;   // demo: a mic that drops config lines
     lock (l) {
       switch (p[0]) {
         case "get": break;
@@ -655,7 +698,7 @@ public class XDemoWorld {
             Msg(b, "sleeping " + b.Act["sleep"], relayed); b.Act["sleep"] = "none"; b.Cfg["sleep"] = "none"; return;
           }
           Msg(b, "applied", relayed); break;
-        case "save": Msg(b, "saved", relayed); break;
+        case "save": b.Saved = new Dictionary<string, string>(b.Cfg); b.Saved["sleep"] = "none"; Msg(b, "saved", relayed); break;
         case "defaults": b.Cfg = Parse(Defaults); b.Act = Parse(Defaults); Msg(b, "defaults restored", relayed); break;
         case "role": if (p.Length > 1 && (p[1] == "tx" || p[1] == "rx")) b.RoleNow = p[1]; break;
         case "ping": if (p.Length > 1) b.OnPong(p[1] + " " + ((long)(XLab.NowMs - b.UpAt)).ToString()); return;
@@ -715,6 +758,7 @@ public class XDemoWorld {
     nextFrameMs = XLab.NowMs;
     while (running) {
       try {
+        SimTick();
         double now = XLab.NowMs;
         if (now - lastStaMs >= 1000) {
           lastStaMs = now;
@@ -810,8 +854,9 @@ public class XLab {
 
   public string Html = "", CatalogJson = "{\"stages\":[],\"tests\":[]}", Version = "0", FwExpected = "", ResultsDir = "";
   public string Cli = "", Fqbn = "", BuildDir = "", SketchDir = "";
-  public bool Demo; public int HttpPort; public int SettleMs = 2000;
+  public bool Demo; public int HttpPort; public int SettleMs = 2000; public bool SettleForce; public int ConfirmMs = 8000;
   public volatile bool QuitRequested;
+  public volatile string Cable = "cut";      // mic USB cable: cut (5 V wire cut, data only) | regular
   public XDemoWorld World;
   readonly Dictionary<string, XBoard> boards = new Dictionary<string, XBoard>();
   readonly HashSet<string> flashing = new HashSet<string>();
@@ -826,24 +871,56 @@ public class XLab {
 
   public void Start() {
     Directory.CreateDirectory(ResultsDir);
-    LoadNicks();
+    LoadNicks(); LoadSettings();
+    AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e) {
+      try { string m = Convert.ToString(e.ExceptionObject); Note("\u05e9\u05d2\u05d9\u05d0\u05d4 \u05e4\u05e0\u05d9\u05de\u05d9\u05ea: " + m.Split('\n')[0]); HostLog(m); } catch { }
+    };
     if (Demo) {
       World = new XDemoWorld(this);
       lock (boards) foreach (var b in World.Boards) boards[b.Port] = b;
       World.Start();
     } else { scan = new Thread(ScanLoop); scan.IsBackground = true; scan.Start(); }
   }
+  public void HostLog(string s) {
+    try { lock (fileLock) File.AppendAllText(Path.Combine(ResultsDir, "host.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", IC) + " " + s + "\r\n", new UTF8Encoding(false)); } catch { }
+  }
+  // demo: the simulated mic appears on / disappears from USB exactly like a real port would
+  public void DemoSetVisible(XBoard b, bool visible) {
+    lock (boards) { if (visible) boards[b.Port] = b; else boards.Remove(b.Port); }
+    if (!visible) b.Sta = null;
+  }
+  // SerialPort.Close can hang on a yanked USB device: never inside lock(boards), on a throwaway thread (H7)
+  static void CloseAsync(List<XBoard> l) {
+    if (l.Count == 0) return;
+    var t = new Thread(delegate() { foreach (var b in l) { try { b.Close(); } catch { } } }); t.IsBackground = true; t.Start();
+  }
   void ScanLoop() {
     while (!shutdown) {
       try {
-        List<string> ports = XSerialBoard.FindPorts();
+        List<string> ports = XSerialBoard.FindPorts(); var gone = new List<XBoard>();
         lock (boards) {
           foreach (string p in ports) if (!boards.ContainsKey(p) && !flashing.Contains(p)) { var b = new XSerialBoard(this, p); boards[p] = b; b.Start(); }
-          foreach (string p in new List<string>(boards.Keys)) if (!ports.Contains(p) && !flashing.Contains(p)) { boards[p].Close(); boards.Remove(p); }
+          foreach (string p in new List<string>(boards.Keys)) if (!ports.Contains(p) && !flashing.Contains(p)) { boards[p].Gone = true; gone.Add(boards[p]); boards.Remove(p); }
         }
+        CloseAsync(gone);
       } catch (Exception e) { Note("scan: " + e.Message); }
       for (int i = 0; i < 20 && !shutdown; i++) Thread.Sleep(100);
     }
+  }
+
+  // ---- settings (results/settings.json) ----
+  string SettingsFile { get { return Path.Combine(ResultsDir, "settings.json"); } }
+  void LoadSettings() {
+    try { if (File.Exists(SettingsFile)) { var d = XJson.Obj(File.ReadAllText(SettingsFile, Encoding.UTF8)); string c = XJson.S(d, "cable"); if (c == "cut" || c == "regular") Cable = c; } } catch { }
+  }
+  public Dictionary<string, object> Settings() { var d = new Dictionary<string, object>(); d["cable"] = Cable; return d; }
+  public string SetSettings(Dictionary<string, object> b) {
+    if (b.ContainsKey("cable")) {
+      string c = XJson.S(b, "cable"); if (c != "cut" && c != "regular") return "cable \u05d7\u05d9\u05d9\u05d1 \u05dc\u05d4\u05d9\u05d5\u05ea cut \u05d0\u05d5 regular";
+      Cable = c;
+    }
+    try { lock (fileLock) File.WriteAllText(SettingsFile, XJson.Ser(Settings()), new UTF8Encoding(false)); } catch (Exception e) { return "\u05e9\u05de\u05d9\u05e8\u05ea \u05d4\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05e0\u05db\u05e9\u05dc\u05d4: " + e.Message; }
+    return "";
   }
   public void Shutdown() {
     shutdown = true;
@@ -876,11 +953,15 @@ public class XLab {
     return "";
   }
   public XBoard AudioBoard() {
-    string lk = CurrentLink(); XBoard b = lk == "usb" ? TxBoard() : RxBoard();
-    if (b != null) return b;
-    XBoard best = null; foreach (var x in Boards()) if (best == null || x.LastAudioAt > best.LastAudioAt) best = x;
-    return best;
+    string lk = CurrentLink(); return lk == "usb" ? TxBoard() : RxBoard();   // no fallback to an arbitrary board (H4)
   }
+  // where the mic is: on USB (a fresh tx-role board), linked through the dongle (peer connected / dongle gets audio), gone
+  public bool MicOnUsb() { return TxBoard() != null; }
+  public bool MicLinked() {
+    XBoard r = RxBoard(); if (r == null) return false;
+    return XJson.S(r.Sta, "peer") == "connected" || (DateTime.Now - r.LastAudioAt).TotalSeconds < 1.5;
+  }
+  public bool MicGone() { return !MicOnUsb() && !MicLinked(); }
   // a command for the transmitter: direct when it is on USB (most reliable), else relayed by the dongle
   public bool SendTx(string line) {
     XBoard t = TxBoard(), r = RxBoard();
@@ -904,6 +985,9 @@ public class XLab {
     d["flash"] = Flash == null ? null : Flash.ToJson();
     d["note"] = LastNote;
     d["units"] = Units;
+    d["settings"] = Settings();
+    if (Demo && World != null) { var sim = new Dictionary<string, object>(); sim["usb"] = World.UsbOn; sim["supply"] = World.SupplyOn; sim["deaf"] = World.Deaf; sim["micPowered"] = World.MicPowered; sim["micVisible"] = World.MicVisible; d["sim"] = sim; }
+    else d["sim"] = null;
     return XJson.Ser(d);
   }
 
@@ -911,19 +995,20 @@ public class XLab {
     { "level_dbfs", "dBFS" }, { "peak_dbfs", "dBFS" }, { "floor_dbfs", "dBFS" }, { "snr_db", "dB" }, { "thd_pct", "%" },
     { "dc", "LSB" }, { "clip", "samples" }, { "kbps", "kbps" }, { "loss_pct", "%" }, { "lost", "frames" }, { "frames", "frames" },
     { "dropouts", "count" }, { "dropout_max_ms", "ms" }, { "jitter_ms", "ms" }, { "rssi_avg", "dBm" }, { "rssi_min", "dBm" },
-    { "rtt_ms", "ms" }, { "temp_c", "C" }, { "heap", "bytes" }, { "latency_ms", "ms" }, { "fr", "dB re 1 kHz" }, { "seconds", "s" } };
+    { "rtt_ms", "ms" }, { "temp_c", "C" }, { "heap", "KB" }, { "latency_ms", "ms" }, { "fr", "dB re 1 kHz" }, { "seconds", "s" } };
 
   // ---- flash ----
   public string StartFlash(string port, string role) {
-    if (role != "tx" && role != "rx") return "role must be tx or rx";
-    if (Flash != null && !Flash.Done) return "a flash is already running";
-    XBoard b = ByPort(port); if (b == null) return "no board on " + port;
+    if (role != "tx" && role != "rx") return "\u05ea\u05e4\u05e7\u05d9\u05d3 \u05dc\u05d0 \u05ea\u05e7\u05d9\u05df (tx \u05d0\u05d5 rx)";
+    if (Flash != null && !Flash.Done) return "\u05e6\u05e8\u05d9\u05d1\u05d4 \u05d0\u05d7\u05e8\u05ea \u05db\u05d1\u05e8 \u05e8\u05e6\u05d4";
+    XBoard b = ByPort(port); if (b == null) return "\u05d0\u05d9\u05df \u05dc\u05d5\u05d7 \u05d1-" + port;
     var fl = new XFlash(); fl.Port = port; fl.Role = role; Flash = fl;
     var th = new Thread(delegate() {
       try {
         if (Demo) { World.Flash((XDemoBoard)b, role, fl); fl.Ok = true; fl.Add("done"); return; }
-        if (!Directory.Exists(BuildDir) || Directory.GetFiles(BuildDir, "*.bin").Length == 0) throw new Exception("firmware is not built yet - run the bat with option 1 (build) first");
-        lock (boards) { flashing.Add(port); b.Close(); boards.Remove(port); }
+        if (!Directory.Exists(BuildDir) || Directory.GetFiles(BuildDir, "*.bin").Length == 0) throw new Exception("\u05d4\u05e7\u05d5\u05e9\u05d7\u05d4 \u05e2\u05d5\u05d3 \u05dc\u05d0 \u05e0\u05d1\u05e0\u05ea\u05d4 - \u05d4\u05e8\u05e5 \u05d0\u05ea \u05d4\u05e7\u05d5\u05d1\u05e5 \u05e2\u05dd \u05d0\u05e4\u05e9\u05e8\u05d5\u05ea 1");
+        lock (boards) { flashing.Add(port); b.Gone = true; boards.Remove(port); }
+        b.Close();
         Thread.Sleep(800);
         var psi = new ProcessStartInfo(Cli, "upload -p " + port + " --fqbn " + Fqbn + " --input-dir \"" + BuildDir + "\" \"" + SketchDir + "\"");
         psi.UseShellExecute = false; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true; psi.CreateNoWindow = true;
@@ -934,14 +1019,14 @@ public class XLab {
         };
         pr.OutputDataReceived += h; pr.ErrorDataReceived += h;
         pr.Start(); pr.BeginOutputReadLine(); pr.BeginErrorReadLine();
-        if (!pr.WaitForExit(240000)) { try { pr.Kill(); } catch { } throw new Exception("upload timed out"); }
+        if (!pr.WaitForExit(240000)) { try { pr.Kill(); } catch { } throw new Exception("\u05d4\u05e6\u05e8\u05d9\u05d1\u05d4 \u05e0\u05ea\u05e7\u05e2\u05d4 (\u05e2\u05d1\u05e8 \u05d4\u05d6\u05de\u05df)"); }
         pr.WaitForExit();
-        if (pr.ExitCode != 0) throw new Exception("arduino-cli upload failed (exit " + pr.ExitCode + ") - hold BOOT, replug, try again");
+        if (pr.ExitCode != 0) throw new Exception("\u05d4\u05e6\u05e8\u05d9\u05d1\u05d4 \u05e0\u05db\u05e9\u05dc\u05d4 (\u05e7\u05d5\u05d3 " + pr.ExitCode + ") - \u05d4\u05d7\u05d6\u05e7 BOOT, \u05e0\u05ea\u05e7 \u05d5\u05d7\u05d1\u05e8, \u05d5\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1");
         fl.Pct = 100; fl.Add("uploaded, waiting for the board to restart");
         lock (boards) flashing.Remove(port);
         XBoard nb = null;
         for (int i = 0; i < 100 && nb == null; i++) { Thread.Sleep(200); XBoard c = ByPort(port); if (c != null && c.Fresh) nb = c; }
-        if (nb == null) throw new Exception("board did not come back on " + port + " - press RESET");
+        if (nb == null) throw new Exception("\u05d4\u05dc\u05d5\u05d7 \u05dc\u05d0 \u05d7\u05d6\u05e8 \u05d0\u05d7\u05e8\u05d9 \u05d4\u05e6\u05e8\u05d9\u05d1\u05d4 \u05d1-" + port + " - \u05dc\u05d7\u05e5 RESET");
         nb.Send("role " + role); Thread.Sleep(200); nb.Send("save"); Thread.Sleep(200); nb.Send("get");
         fl.Ok = true; fl.Add("role " + role + " saved");
       } catch (Exception e) { fl.Err = e.Message; fl.Add("ERROR: " + e.Message); }
@@ -959,18 +1044,53 @@ public class XLab {
     return null;
   }
 
-  // ---- run engine ----
+  // ---- run engine: guided flow (spec 2026-12-07) ----
+  //  per step: manual_sweep card -> each cards -> config (+ plug / confirm / unplug) -> settle -> measure -> input form
+  //  the owner answers cards with /api/next, /api/retry, /api/skip; USB plug / unplug / radio link are detected
+  public class XStop : Exception { }
   volatile bool stopReq; Thread runTh;
-  public Dictionary<string, object> Run;     // the run.json object being written
+  public Dictionary<string, object> Run;     // the run.json object being written (lock(run) for every touch)
   public volatile string RunPhase = "", RunMsg = ""; public volatile int RunStep; double phaseEndsMs;
   static readonly Regex IdRx = new Regex(@"^[A-Za-z0-9_.\-]{1,80}$");
   public bool Running { get { Thread t = runTh; return t != null && t.IsAlive; } }
+  Dictionary<string, object> guide; Dictionary<string, object> curSt;
+  volatile int cardNo, cardOf, roundNo = 1, roundsN = 1, stepsN = 1, curStepIdx = -1;
+  volatile bool nextReq, retryReq, skipReq;
+  static readonly string[] Waits = { "next", "mic_usb_on", "mic_usb_off", "mic_link", "mic_gone" };
+
+  public static string TestMode(Dictionary<string, object> test) {
+    string m = XJson.S(test, "mode"); if (m == "power" || m == "usb" || m == "radio") return m;
+    return XJson.S(XJson.Sub(test, "params"), "link") == "usb" ? "usb" : "radio";   // old catalogs without mode
+  }
+  static bool Flag(Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) && v is bool && (bool)v; }
+  static List<Dictionary<string, object>> Cards(Dictionary<string, object> test, string key) {
+    var l = new List<Dictionary<string, object>>(); object v;
+    if (test != null && test.TryGetValue(key, out v) && v is object[]) foreach (object o in (object[])v) { var c = o as Dictionary<string, object>; if (c != null) l.Add(c); }
+    return l;
+  }
+  bool CardOn(Dictionary<string, object> c) { string cb = XJson.S(c, "cable"); return cb == "" || cb == Cable; }
+  static string CfgVal(Dictionary<string, object> cfg, string k, string def) { return cfg != null && cfg.ContainsKey(k) && cfg[k] != null ? XJson.Val(cfg[k]) : def; }
+
+  // before the run: refuse with a Hebrew reason (H5)
+  public string Preflight(Dictionary<string, object> test) {
+    string mode = TestMode(test);
+    XBoard r = RxBoard();
+    if (r == null) return "\u05d4\u05d3\u05d5\u05e0\u05d2\u05dc \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05d1-USB. \u05d7\u05d1\u05e8 \u05d0\u05d5\u05ea\u05d5 (\u05d0\u05d5 \u05e6\u05e8\u05d5\u05d1 \u05d0\u05d5\u05ea\u05d5 \u05d1\u05dc\u05e9\u05d5\u05e0\u05d9\u05ea \u05dc\u05d5\u05d7\u05d5\u05ea \u05d5\u05e6\u05e8\u05d9\u05d1\u05d4) \u05d5\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1";
+    if (r.Fw != FwExpected) return "\u05e7\u05d5\u05e9\u05d7\u05ea \u05d4\u05d3\u05d5\u05e0\u05d2\u05dc (" + r.Fw + ") \u05dc\u05d0 \u05de\u05e2\u05d5\u05d3\u05db\u05e0\u05ea (" + FwExpected + "). \u05e6\u05e8\u05d5\u05d1 \u05d0\u05d5\u05ea\u05d5 \u05de\u05d7\u05d3\u05e9";
+    // a test whose prep cards ask to plug in / power the mic waits for it itself
+    foreach (var c in Cards(test, "prep")) { string w = XJson.S(c, "wait"); if (CardOn(c) && (w == "mic_usb_on" || w == "mic_link")) return ""; }
+    if (mode == "usb" && !MicOnUsb()) return "\u05d4\u05de\u05d9\u05e7\u05e8\u05d5\u05e4\u05d5\u05df \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05d1-USB. \u05d7\u05d1\u05e8 \u05d0\u05d5\u05ea\u05d5 \u05d5\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1";
+    if (mode == "power" && Cable == "cut" && !MicOnUsb()) return "\u05d4\u05de\u05d9\u05e7\u05e8\u05d5\u05e4\u05d5\u05df \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05d1-USB. \u05d1\u05db\u05d1\u05dc \u05d4\u05d7\u05ea\u05d5\u05da: \u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d4\u05e1\u05e4\u05e7, \u05d7\u05d1\u05e8 \u05d0\u05ea \u05d4-USB \u05d5\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1";
+    if (mode == "radio" && !MicLinked() && !MicOnUsb()) return "\u05d4\u05de\u05d9\u05e7\u05e8\u05d5\u05e4\u05d5\u05df \u05dc\u05d0 \u05de\u05d7\u05d5\u05d1\u05e8 \u05d3\u05e8\u05da \u05d4\u05d3\u05d5\u05e0\u05d2\u05dc. \u05d4\u05d3\u05dc\u05e7 \u05d0\u05d5\u05ea\u05d5 \u05d5\u05d7\u05db\u05d4 \u05e9\u05d9\u05ea\u05d7\u05d1\u05e8";
+    return "";
+  }
 
   public string StartRun(string testId, double stepOverride) {
-    if (Running) return "a test is already running";
-    if (!IdRx.IsMatch(testId ?? "")) return "bad test id";
-    var test = FindTest(testId); if (test == null) return "unknown test " + testId;
-    stopReq = false;
+    if (Running) return "\u05d1\u05d3\u05d9\u05e7\u05d4 \u05db\u05d1\u05e8 \u05e8\u05e6\u05d4";
+    if (!IdRx.IsMatch(testId ?? "")) return "\u05de\u05d6\u05d4\u05d4 \u05d1\u05d3\u05d9\u05e7\u05d4 \u05dc\u05d0 \u05ea\u05e7\u05d9\u05df";
+    var test = FindTest(testId); if (test == null) return "\u05d1\u05d3\u05d9\u05e7\u05d4 \u05dc\u05d0 \u05e7\u05d9\u05d9\u05de\u05ea: " + testId;
+    string pf = Preflight(test); if (pf != "") return pf;
+    stopReq = false; nextReq = false; retryReq = false; skipReq = false;
     DateTime now = DateTime.Now;
     string rel = now.ToString("yyyy-MM-dd", IC) + "/" + testId + "-" + now.ToString("HHmmss", IC);
     string dir = Path.Combine(ResultsDir, rel.Replace('/', Path.DirectorySeparatorChar));
@@ -979,19 +1099,36 @@ public class XLab {
     var run = new Dictionary<string, object>();
     run["id"] = rel; run["testId"] = testId; run["title"] = XJson.S(test, "title"); run["stage"] = test.ContainsKey("stage") ? test["stage"] : null;
     run["started"] = now.ToString("yyyy-MM-ddTHH:mm:ss", IC); run["ended"] = null; run["state"] = "running";
+    run["mode"] = TestMode(test); run["cable"] = Cable;
     run["params"] = test.ContainsKey("params") ? test["params"] : new Dictionary<string, object>();
     run["sweep"] = test.ContainsKey("sweep") ? test["sweep"] : null;
     run["manual_sweep"] = test.ContainsKey("manual_sweep") ? test["manual_sweep"] : null;
     run["signal"] = XJson.S(test, "signal");
     double stepS = XJson.D(test, "step_s"); if (double.IsNaN(stepS) || stepS <= 0) stepS = 10; if (stepOverride > 0) stepS = stepOverride;
-    run["step_s"] = stepS; run["notes"] = ""; run["boards"] = BoardsInfo(); run["steps"] = new List<object>();
+    double rp = XJson.D(test, "repeat"); int rounds = double.IsNaN(rp) ? 1 : (int)Math.Max(1, Math.Min(20, rp));
+    run["step_s"] = stepS; run["repeat"] = rounds; run["notes"] = ""; run["boards"] = BoardsInfo(); run["steps"] = new List<object>();
+    guide = null; curSt = null; cardNo = 0; cardOf = 0; roundNo = 1; roundsN = rounds; curStepIdx = -1;
     Run = run; RunStep = 0; RunPhase = "start"; RunMsg = "";
     runTh = new Thread(delegate() { RunLoop(run, dir, test); }); runTh.IsBackground = true; runTh.Start();
     return "";
   }
-  volatile bool nextReq;
-  public bool Next() { if (!Running || RunPhase != "wait") return false; nextReq = true; return true; }
+
+  // POST /api/next {fields?}: advances a next / input / auto card (auto = manual override of a detection)
+  public string Next(Dictionary<string, object> fields) {
+    var run = Run; var g = guide;
+    if (!Running || run == null || g == null) return "\u05d4\u05d1\u05d3\u05d9\u05e7\u05d4 \u05dc\u05d0 \u05de\u05de\u05ea\u05d9\u05e0\u05d4 \u05dc\u05dc\u05d7\u05d9\u05e6\u05d4";
+    string kind = XJson.S(g, "kind");
+    if (kind != "next" && kind != "input" && kind != "auto") return "\u05d4\u05d1\u05d3\u05d9\u05e7\u05d4 \u05dc\u05d0 \u05de\u05de\u05ea\u05d9\u05e0\u05d4 \u05dc\u05dc\u05d7\u05d9\u05e6\u05d4";
+    if (kind == "input" && fields != null && fields.Count > 0 && curStepIdx >= 0) {
+      string e = SaveStep(Convert.ToString(run["id"]), curStepIdx + 1, fields); if (e != "") return e;
+    }
+    nextReq = true; return "";
+  }
+  public bool Next() { return Next(null) == ""; }
+  public string Retry() { var g = guide; if (!Running || g == null || XJson.S(g, "kind") != "error") return "\u05d0\u05d9\u05df \u05e9\u05d2\u05d9\u05d0\u05d4 \u05e9\u05de\u05de\u05ea\u05d9\u05e0\u05d4 \u05dc\u05ea\u05e9\u05d5\u05d1\u05d4"; retryReq = true; return ""; }
+  public string Skip() { var g = guide; if (!Running || g == null || XJson.S(g, "kind") != "error") return "\u05d0\u05d9\u05df \u05e9\u05d2\u05d9\u05d0\u05d4 \u05e9\u05de\u05de\u05ea\u05d9\u05e0\u05d4 \u05dc\u05ea\u05e9\u05d5\u05d1\u05d4"; skipReq = true; return ""; }
   public void StopRun() { stopReq = true; Thread t = runTh; if (t != null) t.Join(5000); }
+
   Dictionary<string, object> BoardsInfo() {
     var d = new Dictionary<string, object>();
     XBoard t = TxBoard(), r = RxBoard();
@@ -1006,10 +1143,11 @@ public class XLab {
     }
     return d;
   }
-  bool Sleep(double ms) { double end = NowMs + ms; phaseEndsMs = end; while (NowMs < end) { if (stopReq || shutdown) return false; Thread.Sleep(50); } return true; }
+  bool Sleep(double ms) { double end = NowMs + ms; while (NowMs < end) { if (stopReq || shutdown) return false; Thread.Sleep(50); } return true; }
   public void SaveRun(Dictionary<string, object> run) {
     string dir = Path.Combine(ResultsDir, Convert.ToString(run["id"]).Replace('/', Path.DirectorySeparatorChar));
-    lock (fileLock) File.WriteAllText(Path.Combine(dir, "run.json"), XJson.Ser(run), new UTF8Encoding(false));
+    string j; lock (run) j = XJson.Ser(run);
+    lock (fileLock) File.WriteAllText(Path.Combine(dir, "run.json"), j, new UTF8Encoding(false));
   }
 
   // every step sends the full config (spec defaults + test params + sweep value): tests never inherit state
@@ -1019,96 +1157,233 @@ public class XLab {
     foreach (string kv in DefaultCfg.Split(',')) { string[] p = kv.Split('='); int n; d[p[0]] = int.TryParse(p[1], out n) ? (object)n : p[1]; }
     return d;
   }
-  void ApplyConfig(Dictionary<string, object> cfg) {
-    string cur = CurrentLink(); string want = cfg.ContainsKey("link") ? XJson.Val(cfg["link"]) : cur;
+
+  // ---- guide cards ----
+  void SetGuide(string kind, string text, string wait, List<string> fields, object val, string err) {
+    var g = new Dictionary<string, object>();
+    g["card"] = cardNo; g["of"] = Math.Max(cardOf, cardNo); g["kind"] = kind; g["text"] = (text ?? "").Replace("{value}", val == null ? "" : XJson.Val(val));
+    g["wait"] = wait; g["fields"] = fields == null ? new List<string>() : fields; g["secsLeft"] = 0;
+    g["step"] = RunStep; g["steps"] = stepsN; g["round"] = roundNo; g["rounds"] = roundsN; g["value"] = val; g["err"] = err ?? "";
+    var run = Run; if (run != null) { lock (run) guide = g; } else guide = g;
+  }
+  bool AutoDone(string w) {
+    switch (w) {
+      case "mic_usb_on": return MicOnUsb();
+      case "mic_usb_off": return !MicOnUsb();
+      case "mic_link": return MicLinked();
+      case "mic_gone": return MicGone();
+    }
+    return false;
+  }
+  // one instruction card; returns when the owner pressed next / saved the form, or the awaited event happened
+  void Card(string kind, string text, string wait, List<string> fields, object val) {
+    cardNo++; if (cardNo > cardOf) cardOf = cardNo;
+    nextReq = false; SetGuide(kind, text, wait, fields, val, ""); RunPhase = "wait";
+    while (true) {
+      if (stopReq || shutdown) throw new XStop();
+      if (nextReq) break;
+      if (kind == "auto" && AutoDone(wait)) break;
+      Thread.Sleep(80);
+    }
+    nextReq = false;
+  }
+  void CatalogCard(Dictionary<string, object> c, object val) {
+    if (!CardOn(c)) return;
+    string w = XJson.S(c, "wait"); if (Array.IndexOf(Waits, w) < 0) w = "next";
+    Card(w == "next" ? "next" : "auto", XJson.S(c, "text"), w, null, val);
+  }
+  // a countdown card; samples (tx / rx status every 0.5 s) collected when a list is given
+  void Countdown(double ms, string text, object val, List<Dictionary<string, object>> samples) {
+    double end = NowMs + ms, nextS = 0; phaseEndsMs = end;
+    SetGuide("countdown", text, "countdown", null, val, "");
+    while (NowMs < end) {
+      if (stopReq || shutdown) throw new XStop();
+      if (samples != null && NowMs >= nextS) { nextS = NowMs + 500; var s = new Dictionary<string, object>(); XBoard rb = RxBoard(); s["rx"] = rb != null ? rb.Sta : null; s["tx"] = TxSta(); samples.Add(s); }
+      Thread.Sleep(50);
+    }
+  }
+  // error card: true = retry, false = skip (stop throws)
+  bool ErrorCard(string err, object val) {
+    retryReq = false; skipReq = false; RunPhase = "error";
+    SetGuide("error", "\u05d1\u05d3\u05d5\u05e7 \u05e9{mic} \u05d3\u05d5\u05dc\u05e7 \u05d5\u05de\u05d7\u05d5\u05d1\u05e8, \u05d5\u05d0\u05d6 \u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1, \u05d3\u05dc\u05d2 \u05e2\u05dc \u05d4\u05e6\u05e2\u05d3 \u05d0\u05d5 \u05e2\u05e6\u05d5\u05e8", "retry", null, val, err);
+    while (!retryReq && !skipReq) { if (stopReq || shutdown) throw new XStop(); Thread.Sleep(50); }
+    bool r = retryReq; retryReq = false; skipReq = false; return r;
+  }
+
+  // ---- config: send (H1 order), then confirm on the mic's own status (H2) ----
+  string ConfigPhase(Dictionary<string, object> cfg, string mode, object val) {
+    RunPhase = "config";
+    if ((mode == "power" || mode == "usb") && !MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d0\u05ea \u05d4-USB \u05dc-{mic}", "mic_usb_on", null, val);
+    else if (mode == "radio" && !MicOnUsb() && !MicLinked()) Card("auto", "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea {mic} \u05d5\u05d7\u05db\u05d4 \u05e9\u05d9\u05ea\u05d7\u05d1\u05e8 \u05dc{dongle}", "mic_link", null, val);
+    RunPhase = "config"; phaseEndsMs = NowMs + ConfirmMs;
+    SetGuide("countdown", "\u05e9\u05d5\u05dc\u05d7 \u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05dc{mic} \u05d5\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8", "countdown", null, val, "");
+    return SendConfig(cfg, mode == "power");
+  }
+  public string SendConfig(Dictionary<string, object> cfg, bool save) {
+    string cur = CurrentLink(); string want = CfgVal(cfg, "link", cur);
     XBoard t = TxBoard(), r = RxBoard();
-    if (t != null) {                       // transmitter on USB: everything direct, link last
+    if (t == null && r == null) return "\u05d0\u05d9\u05df \u05d7\u05d9\u05d1\u05d5\u05e8 \u05dc\u05de\u05d9\u05e7\u05e8\u05d5\u05e4\u05d5\u05df";
+    if (t == null && !(r.RemoteFresh || MicLinked())) return "\u05d4\u05de\u05d9\u05e7\u05e8\u05d5\u05e4\u05d5\u05df \u05dc\u05d0 \u05de\u05d7\u05d5\u05d1\u05e8 (\u05dc\u05d0 \u05d1-USB \u05d5\u05dc\u05d0 \u05d3\u05e8\u05da \u05d4\u05d3\u05d5\u05e0\u05d2\u05dc)";
+    Dictionary<string, object> before = t != null ? t.Sta : r.Remote;
+    double appliedBefore = XJson.D(before, "applied");
+    DateTime sentAt = DateTime.Now;
+    if (t != null) {                       // mic on USB: everything direct, link last, one apply (+ save for power tests)
       foreach (var kv in cfg) if (kv.Key != "link") t.Send("set " + kv.Key + " " + XJson.Val(kv.Value));
       t.Send("set link " + want); t.Send("apply");
-    } else if (r != null) {                // relayed: coordinated link switch first (dongle follows), then the rest
-      if (want != cur && want.Length > 0) {
-        r.Send("tx set link " + want); r.Send("tx apply");
-        Thread.Sleep(1000);
-      }
-      foreach (var kv in cfg) if (kv.Key != "link") r.Send("tx set " + kv.Key + " " + XJson.Val(kv.Value));
+      if (save) t.Send("save");
+    } else {                               // relayed (H1): all non-link lines, then link, then one apply; 5 ms apart
+      foreach (var kv in cfg) if (kv.Key != "link") { r.Send("tx set " + kv.Key + " " + XJson.Val(kv.Value)); Thread.Sleep(5); }
+      r.Send("tx set link " + want); Thread.Sleep(5);
       r.Send("tx apply");
     }
-    if (r != null && want != "usb") {      // dongle matches link / channel / BLE PHY
+    if (r != null && want != "usb") {      // then the dongle follows: link / channel / BLE PHY
       r.Send("set link " + want);
       foreach (string k in new[] { "ch", "ble_phy" }) if (cfg.ContainsKey(k)) r.Send("set " + k + " " + XJson.Val(cfg[k]));
       r.Send("apply");
     }
-    if (want != cur) Sleep(1500);          // let the radio link come up before settling
+    if (want != cur && !Sleep(1500)) throw new XStop();   // let the radio link come up
+    return Confirm(cfg, sentAt, appliedBefore, want);
+  }
+  static bool CfgMatches(Dictionary<string, object> sta, Dictionary<string, object> cfg) {
+    var c = XJson.Sub(sta, "cfg"); if (c == null) return false;
+    foreach (var kv in cfg) {
+      if (kv.Key == "sleep" || !c.ContainsKey(kv.Key)) continue;
+      if (XJson.Val(c[kv.Key]) != XJson.Val(kv.Value)) return false;
+    }
+    return true;
+  }
+  string Confirm(Dictionary<string, object> cfg, DateTime sentAt, double appliedBefore, string want) {
+    if (CfgVal(cfg, "sleep", "none") != "none") return "";            // the mic goes to sleep: nothing to read back
+    if (TxBoard() == null && (CfgVal(cfg, "radio", "1") == "0" || want == "usb")) return "";   // relayed, and the radio / audio leaves the radio: cannot read back
+    double end = NowMs + ConfirmMs;
+    while (NowMs < end) {
+      if (stopReq || shutdown) throw new XStop();
+      XBoard t = TxBoard(), r = RxBoard(); Dictionary<string, object> sta = null; DateTime at = DateTime.MinValue;
+      if (t != null) { sta = t.Sta; at = t.StaAt; } else if (r != null && r.Remote != null) { sta = r.Remote; at = r.RemoteAt; }
+      if (sta != null && at > sentAt && CfgMatches(sta, cfg)) {
+        double ap = XJson.D(sta, "applied");
+        if (double.IsNaN(ap) || ap == 1 || (!double.IsNaN(appliedBefore) && ap > appliedBefore)) return "";
+      }
+      Thread.Sleep(100);
+    }
+    return "\u05d4\u05d4\u05d2\u05d3\u05e8\u05d4 \u05dc\u05d0 \u05d0\u05d5\u05e9\u05e8\u05d4 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05d4\u05de\u05d9\u05e7\u05e8\u05d5\u05e4\u05d5\u05df";
   }
 
   void RunLoop(Dictionary<string, object> run, string dir, Dictionary<string, object> test) {
+    var steps = (List<object>)run["steps"];
     try {
+      string mode = TestMode(test);
       var pars = run["params"] as Dictionary<string, object> ?? new Dictionary<string, object>();
       var sweep = run["sweep"] as Dictionary<string, object>;
       var values = new List<object>(); string skey = null;
       if (sweep != null && sweep.ContainsKey("values") && sweep["values"] is object[]) { skey = XJson.S(sweep, "key"); values.AddRange((object[])sweep["values"]); }
-      if (values.Count == 0) values.Add(null);
+      if (values.Count == 0) { skey = null; values.Add(null); }
       var ms = run["manual_sweep"] as Dictionary<string, object>; string mkey = null; var mvals = new List<object>();
-      if (ms != null && ms["values"] is object[] && Array.IndexOf(ManualKeys, XJson.S(ms, "field")) >= 0) { mkey = XJson.S(ms, "field"); mvals.AddRange((object[])ms["values"]); }
+      if (ms != null && ms.ContainsKey("values") && ms["values"] is object[] && Array.IndexOf(ManualKeys, XJson.S(ms, "field")) >= 0) { mkey = XJson.S(ms, "field"); mvals.AddRange((object[])ms["values"]); }
       if (mvals.Count == 0) { mkey = null; mvals.Add(null); }
+      var prep = Cards(test, "prep"); var each = Cards(test, "each"); var finish = Cards(test, "finish");
+      var manual = new List<string>(); object mo;
+      if (test.TryGetValue("manual", out mo) && mo is object[]) foreach (object o in (object[])mo) { string f = Convert.ToString(o, IC); if (Array.IndexOf(ManualKeys, f) >= 0) manual.Add(f); }
+      bool record = !(test.ContainsKey("record") && test["record"] is bool && !(bool)test["record"]);
+      bool unplug = Flag(test, "needs_usb_unplug");
+      double settleS = XJson.D(test, "settle_s"); double settleMs = SettleForce || double.IsNaN(settleS) ? SettleMs : settleS * 1000;
       string signal = XJson.S(run, "signal"); double stepS = Convert.ToDouble(run["step_s"], IC);
-      var steps = (List<object>)run["steps"];
-      int total = mvals.Count * values.Count;
-      for (int i = 0; i < total && !stopReq; i++) {
-        int mi = i / values.Count, si = i % values.Count;
-        RunStep = i + 1;
-        if (mkey != null && si == 0) {     // hand-set condition: wait for the owner (POST /api/next)
-          nextReq = false; RunPhase = "wait"; RunMsg = mkey + " = " + XJson.Val(mvals[mi]);
-          if (Demo && mkey == "distance_m") { double dm; if (double.TryParse(XJson.Val(mvals[mi]), NumberStyles.Float, IC, out dm)) World.DistanceM = dm; }
-          while (!nextReq && !stopReq && !shutdown) Thread.Sleep(50);
-          RunMsg = "";
-          if (stopReq || shutdown) break;
+      int total = mvals.Count * values.Count, rounds = roundsN; stepsN = total;
+      int on = 0; foreach (var c in prep) if (CardOn(c)) on++;
+      int eachOn = 0; foreach (var c in each) if (CardOn(c)) eachOn++;
+      int finOn = 0; foreach (var c in finish) if (CardOn(c)) finOn++;
+      bool plugs = mode == "power" && (Cable == "regular" || unplug);
+      cardOf = on + rounds * (total * (eachOn + (manual.Count > 0 ? 1 : 0) + (plugs ? 2 : 0)) + (mkey != null ? mvals.Count : 0)) + finOn + (plugs ? 1 : 0);
+
+      foreach (var c in prep) CatalogCard(c, null);
+      for (int rd = 1; rd <= rounds; rd++) {
+        roundNo = rd;
+        for (int i = 0; i < total; i++) {
+          int mi = i / values.Count, si = i % values.Count;
+          RunStep = i + 1;
+          object val = skey != null ? values[si] : mvals[mi];
+          if (mkey != null && si == 0) {     // hand-set condition: the owner sets it, then presses next
+            if (Demo && mkey == "distance_m") { double dm; if (double.TryParse(XJson.Val(mvals[mi]), NumberStyles.Float, IC, out dm)) World.DistanceM = dm; }
+            string txt = XJson.S(ms, "text"); if (txt == "") txt = "\u05db\u05d5\u05d5\u05df " + mkey + " \u05dc-{value} \u05d5\u05dc\u05d7\u05e5 \u05d4\u05de\u05e9\u05da";
+            RunMsg = mkey + " = " + XJson.Val(mvals[mi]);
+            Card("next", txt, "next", null, mvals[mi]);
+            RunMsg = "";
+          }
+          foreach (var c in each) CatalogCard(c, val);
+          var cfg = Defaults();
+          foreach (var kv in pars) cfg[kv.Key] = kv.Value;
+          if (skey != null) cfg[skey] = values[si];
+          var st = new Dictionary<string, object>();
+          st["key"] = skey; st["value"] = values[si]; st["round"] = rd;
+          st["manualKey"] = mkey; st["manualValue"] = mvals[mi]; st["cfg"] = cfg; st["wav"] = null; st["rate"] = null;
+          st["metrics"] = null; st["manual"] = new Dictionary<string, object>(); if (mkey != null) ((Dictionary<string, object>)st["manual"])[mkey] = mvals[mi];
+          st["time"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", IC); st["err"] = ""; st["warn"] = "";
+          st["link"] = CfgVal(cfg, "link", CurrentLink());
+          if (CfgVal(cfg, "radio", "1") == "0" && mode == "radio" && !MicOnUsb())
+            st["warn"] = "radio 0 \u05e0\u05e9\u05dc\u05d7 \u05d3\u05e8\u05da \u05d4\u05e8\u05d3\u05d9\u05d5: \u05d4\u05de\u05d9\u05e7\u05e8\u05d5\u05e4\u05d5\u05df \u05de\u05d7\u05d6\u05d9\u05e8 \u05d0\u05ea \u05d4\u05e8\u05d3\u05d9\u05d5 \u05d0\u05d7\u05e8\u05d9 10 \u05e9\u05e0\u05d9\u05d5\u05ea. \u05d7\u05d1\u05e8 \u05d0\u05ea \u05d4\u05de\u05d9\u05e7\u05e8\u05d5\u05e4\u05d5\u05df \u05d1-USB \u05dc\u05e6\u05e2\u05d3 \u05d4\u05d6\u05d4";
+          lock (run) { st["n"] = steps.Count + 1; steps.Add(st); curStepIdx = steps.Count - 1; curSt = st; }
+
+          // config, confirmed; error card -> retry / skip / stop
+          string err;
+          while (true) {
+            err = ConfigPhase(cfg, mode, val);
+            if (err == "") break;
+            if (!ErrorCard(err, val)) break;
+          }
+          if (err != "") { lock (run) st["err"] = err; SaveRun(run); continue; }
+          if (mode == "power" && (Cable == "regular" || unplug)) Card("auto", "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4-USB \u05de{mic}", "mic_usb_off", null, val);
+
+          RunPhase = "settle"; Countdown(settleMs, "\u05de\u05de\u05ea\u05d9\u05df \u05e9\u05d4\u05de\u05d3\u05d9\u05d3\u05d4 \u05ea\u05ea\u05d9\u05d9\u05e6\u05d1", val, null);
+
+          // measure
+          bool audioExp = record && CfgVal(cfg, "stream", "1") != "0" && !(CfgVal(cfg, "radio", "1") == "0" && CfgVal(cfg, "link", "") != "usb");
+          XBoard ab = record ? AudioBoard() : null;
+          if (audioExp && ab == null) { lock (run) st["err"] = "\u05d0\u05d9\u05df \u05dc\u05d5\u05d7 \u05e9\u05de\u05e7\u05d1\u05dc \u05d0\u05d5\u05d3\u05d9\u05d5"; SaveRun(run); continue; }
+          string src = CfgVal(cfg, "src", XJson.S(XJson.Sub(TxSta(), "cfg"), "src"));
+          var samples = new List<Dictionary<string, object>>();
+          XRec rec = ab != null ? ab.StartRec() : new XRec();
+          SoundPlayer sp = null; double playAt = NowMs;
+          RunPhase = record ? "record" : "measure";
+          try {
+            if (ab != null) { playAt = NowMs; sp = Play(signal, stepS); }
+            Countdown(stepS * 1000, record ? "\u05de\u05e7\u05dc\u05d9\u05d8 - \u05e9\u05e7\u05d8 \u05d1\u05d7\u05d3\u05e8" : "\u05e7\u05e8\u05d0 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 A", val, samples);
+          } finally {
+            if (ab != null) ab.StopRec(rec); else rec.EndMs = NowMs;
+            if (sp != null) { try { sp.Stop(); sp.Dispose(); } catch { } }
+            if (Demo) World.PcSignal = "none";
+          }
+          RunPhase = "analyse";
+          short[] pcm; lock (rec) pcm = rec.Pcm.ToArray();
+          int rate = rec.Rate > 0 ? rec.Rate : (ab != null ? ab.Rate : 16000);
+          var met = Metrics(rec, pcm, rate, src == "tone" ? "tone" : src == "silence" ? "silence" : signal, samples, playAt, cfg);
+          if (!audioExp) foreach (string k in new[] { "loss_pct", "lost", "dropouts", "dropout_max_ms", "kbps", "jitter_ms", "latency_ms" }) met[k] = null;
+          string wav = null;
+          if (ab != null) { wav = "step-" + st["n"] + ".wav"; XWav.Write(Path.Combine(dir, wav), pcm, rate); }
+          lock (run) {
+            st["wav"] = wav; st["rate"] = ab != null ? (object)rate : null; st["board"] = ab != null ? ab.Port : null; st["metrics"] = met;
+            if (audioExp && pcm.Length == 0) st["err"] = "\u05dc\u05d0 \u05d4\u05d2\u05d9\u05e2 \u05d0\u05d5\u05d3\u05d9\u05d5";      // H10: only when audio was expected
+          }
+          SaveRun(run);
+          if (manual.Count > 0) Card("input", "\u05e8\u05e9\u05d5\u05dd \u05d0\u05ea \u05d4\u05e7\u05e8\u05d9\u05d0\u05d5\u05ea \u05e9\u05dc \u05d4\u05e6\u05e2\u05d3 \u05d5\u05e9\u05de\u05d5\u05e8", "input", manual, val);
+          SaveRun(run);
         }
-        var cfg = Defaults();
-        foreach (var kv in pars) cfg[kv.Key] = kv.Value;
-        if (skey != null) cfg[skey] = values[si];
-        var st = new Dictionary<string, object>();
-        st["n"] = i + 1; st["key"] = skey; st["value"] = values[si];
-        st["manualKey"] = mkey; st["manualValue"] = mvals[mi]; st["cfg"] = cfg; st["wav"] = null; st["rate"] = null;
-        st["metrics"] = null; st["manual"] = new Dictionary<string, object>(); if (mkey != null) ((Dictionary<string, object>)st["manual"])[mkey] = mvals[mi]; st["time"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", IC); st["err"] = "";
-        st["link"] = cfg.ContainsKey("link") ? XJson.Val(cfg["link"]) : CurrentLink();
-        lock (run) steps.Add(st);
-        st["warn"] = "";
-        if (XJson.Val(cfg.ContainsKey("radio") ? cfg["radio"] : "1") == "0" && TxBoard() == null)
-          st["warn"] = "radio 0 sent over the radio is reverted by the transmitter after 10 s - connect the transmitter by USB for this step";
-        RunPhase = "config"; ApplyConfig(cfg);
-        RunPhase = "settle"; if (!Sleep(SettleMs)) { st["err"] = "stopped"; break; }
-        XBoard ab = AudioBoard();
-        if (ab == null) { st["err"] = "no board with audio"; SaveRun(run); continue; }
-        string src = cfg.ContainsKey("src") ? XJson.Val(cfg["src"]) : XJson.S(XJson.Sub(TxSta(), "cfg"), "src");
-        RunPhase = "record";
-        var samples = new List<Dictionary<string, object>>();
-        XRec rec = ab.StartRec();
-        double playAt = NowMs; SoundPlayer sp = Play(signal, stepS);
-        double end = NowMs + stepS * 1000, nextSample = 0; phaseEndsMs = end;
-        while (NowMs < end && !stopReq && !shutdown) {
-          if (NowMs >= nextSample) { nextSample = NowMs + 500; var s = new Dictionary<string, object>(); s["rx"] = RxBoard() != null ? RxBoard().Sta : null; s["tx"] = TxSta(); samples.Add(s); }
-          Thread.Sleep(50);
-        }
-        ab.StopRec(rec);
-        if (sp != null) { try { sp.Stop(); sp.Dispose(); } catch { } }
-        if (Demo) World.PcSignal = "none";
-        RunPhase = "analyse";
-        short[] pcm; lock (rec) pcm = rec.Pcm.ToArray();
-        int rate = rec.Rate > 0 ? rec.Rate : ab.Rate;
-        string wav = "step-" + (i + 1) + ".wav";
-        XWav.Write(Path.Combine(dir, wav), pcm, rate);
-        st["wav"] = wav; st["rate"] = rate; st["board"] = ab.Port;
-        st["metrics"] = Metrics(rec, pcm, rate, src == "tone" ? "tone" : src == "silence" ? "silence" : signal, samples, playAt, cfg);
-        if (pcm.Length == 0) st["err"] = "no audio arrived";
-        if (stopReq) st["err"] = "stopped";
-        SaveRun(run);
       }
-      run["state"] = stopReq ? "stopped" : "done";
-    } catch (Exception e) { run["state"] = "error"; RunMsg = e.Message; run["err"] = e.Message; }
+      foreach (var c in finish) CatalogCard(c, null);
+      if (mode == "power" && (Cable == "regular" || unplug) && !MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d1\u05d7\u05d6\u05e8\u05d4 \u05d0\u05ea \u05d4-USB \u05dc{mic}", "mic_usb_on", null, null);
+      if (mode == "power") {                // restore defaults (radio 1, stream 1, ...) + save
+        RunPhase = "restore"; phaseEndsMs = NowMs + ConfirmMs;
+        SetGuide("countdown", "\u05de\u05d7\u05d6\u05d9\u05e8 \u05d0\u05ea {mic} \u05dc\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05d4\u05e8\u05d2\u05d9\u05dc\u05d5\u05ea", "countdown", null, null, "");
+        string e = SendConfig(Defaults(), true); if (e != "") Note("\u05e9\u05d7\u05d6\u05d5\u05e8 \u05d1\u05e8\u05d9\u05e8\u05ea \u05de\u05d7\u05d3\u05dc: " + e);
+      }
+      int ok = 0; lock (run) foreach (object o in steps) if (XJson.S(o as Dictionary<string, object>, "err") == "") ok++;
+      lock (run) run["state"] = steps.Count > 0 && ok == 0 ? "failed" : "done";
+    } catch (XStop) {
+      lock (run) { run["state"] = "stopped"; var s = curSt; if (s != null && XJson.S(s, "err") == "") s["err"] = "\u05e0\u05e2\u05e6\u05e8"; }
+    } catch (Exception e) { lock (run) { run["state"] = "error"; run["err"] = e.Message; } RunMsg = e.Message; HostLog("run: " + e); }
     finally {
       if (Demo && World != null) World.PcSignal = "none";
-      run["ended"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", IC); RunPhase = "";
+      lock (run) { run["ended"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", IC); guide = null; }
+      RunPhase = "";
       try { SaveRun(run); } catch { }
     }
   }
@@ -1129,21 +1404,15 @@ public class XLab {
     long bytes = 0; foreach (var f in fr) bytes += f.NBytes;
     m["frames"] = fr.Count;
     m["kbps"] = fr.Count == 0 ? null : XAnalysis.Num(bytes * 8 / 1000.0 / Math.Max(0.1, dur));
-    double frameMs = fr.Count > 0 && fr[0].Rate > 0 && offs.Count > 1 ? (offs[1] - offs[0]) * 1000.0 / fr[0].Rate : 20;
-    long lost = 0; int drops = 0; double dropMax = 0; var iat = new List<double>(); var rs = new List<double>();
+    double frameMs = XJson.D(cfg, "frame_ms");
+    if (double.IsNaN(frameMs) || frameMs <= 0) frameMs = fr.Count > 0 && fr[0].Rate > 0 && offs.Count > 1 ? (offs[1] - offs[0]) * 1000.0 / fr[0].Rate : 20;
+    var iat = new List<double>(); var rs = new List<double>(); var seqs = new List<long>(); var times = new List<double>();
     for (int i = 0; i < fr.Count; i++) {
       if (fr[i].Rssi != 0) rs.Add(fr[i].Rssi);
-      if (i == 0) continue;
-      long gap = (long)fr[i].Seq - (long)fr[i - 1].Seq - 1;
-      double dt = fr[i].PcMs - fr[i - 1].PcMs; iat.Add(dt);
-      bool stall = dt > Math.Max(100, 4 * frameMs);
-      if (gap > 0 && gap < 100000) { lost += gap; }
-      if ((gap > 0 && gap < 100000) || stall) { drops++; dropMax = Math.Max(dropMax, Math.Max(gap > 0 ? (gap + 1) * frameMs : 0, dt)); }
+      seqs.Add(fr[i].Seq); times.Add(fr[i].PcMs);
+      if (i > 0) iat.Add(fr[i].PcMs - fr[i - 1].PcMs);
     }
-    m["loss_pct"] = fr.Count == 0 ? null : XAnalysis.Num(100.0 * lost / (lost + fr.Count));
-    m["lost"] = lost;
-    m["dropouts"] = fr.Count == 0 ? null : (object)drops;
-    m["dropout_max_ms"] = fr.Count == 0 ? null : XAnalysis.Num(dropMax);
+    foreach (var kv in XAnalysis.LossStats(seqs, times, rec.StartMs, double.IsNaN(rec.EndMs) ? NowMs : rec.EndMs, frameMs)) m[kv.Key] = kv.Value;
     double mean = Avg(iat), sd = double.NaN;
     if (iat.Count > 1) { double s = 0; foreach (double v in iat) s += (v - mean) * (v - mean); sd = Math.Sqrt(s / (iat.Count - 1)); }
     m["jitter_ms"] = XAnalysis.Num(sd);
@@ -1158,7 +1427,7 @@ public class XLab {
     if (rs.Count == 0) rs = staR;
     m["rssi_avg"] = XAnalysis.Num(Avg(rs)); m["rssi_min"] = XAnalysis.Num(Min(rs));
     m["rtt_ms"] = XAnalysis.Num(Avg(rtt));
-    m["temp_c"] = XAnalysis.Num(Avg(temp)); m["heap"] = XAnalysis.Num(Min(heap));
+    m["temp_c"] = XAnalysis.Num(Avg(temp)); m["heap"] = XAnalysis.Num(Min(heap) / 1024.0);   // KB (H13)
     m["latency_ms"] = null;
     if (signal == "clicks" && fr.Count > 0) {
       var lat = new List<double>();
@@ -1175,11 +1444,17 @@ public class XLab {
   public Dictionary<string, object> RunState() {
     var run = Run; if (run == null) return null;
     var d = new Dictionary<string, object>();
-    d["id"] = run["id"]; d["testId"] = run["testId"]; d["title"] = run["title"]; d["state"] = run["state"];
-    d["step"] = RunStep; var sw = run["sweep"] as Dictionary<string, object>; var ms = run.ContainsKey("manual_sweep") ? run["manual_sweep"] as Dictionary<string, object> : null;
-    d["steps"] = (sw != null && sw["values"] is object[] ? Math.Max(1, ((object[])sw["values"]).Length) : 1) * (ms != null && ms["values"] is object[] ? Math.Max(1, ((object[])ms["values"]).Length) : 1);
-    d["phase"] = RunPhase; d["secsLeft"] = RunPhase == "settle" || RunPhase == "record" ? Math.Max(0, Math.Round((phaseEndsMs - NowMs) / 1000, 1)) : 0;
-    d["msg"] = RunMsg;
+    double left = Math.Max(0, Math.Round((phaseEndsMs - NowMs) / 1000, 1));
+    lock (run) {
+      d["id"] = run["id"]; d["testId"] = run["testId"]; d["title"] = run["title"]; d["state"] = run["state"];
+      d["mode"] = run.ContainsKey("mode") ? run["mode"] : null; d["cable"] = Cable;
+      d["step"] = RunStep; d["steps"] = stepsN; d["round"] = roundNo; d["rounds"] = roundsN;
+      d["phase"] = RunPhase; d["secsLeft"] = RunPhase == "settle" || RunPhase == "record" || RunPhase == "measure" || RunPhase == "config" ? left : 0;
+      d["msg"] = RunMsg;
+      Dictionary<string, object> g = null;
+      if (guide != null) { g = new Dictionary<string, object>(guide); if (XJson.S(g, "kind") == "countdown") g["secsLeft"] = left; }
+      d["guide"] = g;
+    }
     return d;
   }
 
@@ -1214,19 +1489,19 @@ public class XLab {
   }
   static readonly string[] ManualKeys = { "mA_avg", "mA_peak", "uA_sleep", "V", "V_sag", "distance_m", "obstacle", "rating", "notes" };
   public string SaveStep(string id, int step, Dictionary<string, object> fields) {
-    var run = LoadRun(id); if (run == null) return "unknown run";
-    if (fields == null) return "no fields";
+    var run = LoadRun(id); if (run == null) return "\u05e8\u05d9\u05e6\u05d4 \u05dc\u05d0 \u05e7\u05d9\u05d9\u05de\u05ea";
+    if (fields == null) return "\u05d0\u05d9\u05df \u05e9\u05d3\u05d5\u05ea \u05dc\u05e9\u05de\u05d9\u05e8\u05d4";
     lock (run) {
       if (step == 0) { if (fields.ContainsKey("notes")) run["notes"] = Convert.ToString(fields["notes"]); }
       else {
-        var steps = run["steps"] as IList; if (steps == null || step < 1 || step > steps.Count) return "bad step";
+        var steps = run["steps"] as IList; if (steps == null || step < 1 || step > steps.Count) return "\u05e6\u05e2\u05d3 \u05dc\u05d0 \u05ea\u05e7\u05d9\u05df";
         var st = (Dictionary<string, object>)steps[step - 1];
         var man = st["manual"] as Dictionary<string, object>; if (man == null) { man = new Dictionary<string, object>(); st["manual"] = man; }
         foreach (var kv in fields) {
-          if (Array.IndexOf(ManualKeys, kv.Key) < 0) return "unknown field " + kv.Key;
+          if (Array.IndexOf(ManualKeys, kv.Key) < 0) return "\u05e9\u05d3\u05d4 \u05dc\u05d0 \u05de\u05d5\u05db\u05e8: " + kv.Key;
           object v = kv.Value; string sv = Convert.ToString(v, IC);
-          if (sv != null && sv.Length > 2000) return "field too long";
-          if (kv.Key == "rating") { double r; if (sv != "" && (!double.TryParse(sv, NumberStyles.Float, IC, out r) || r < 1 || r > 5)) return "rating must be 1-5"; }
+          if (sv != null && sv.Length > 2000) return "\u05e2\u05e8\u05da \u05d0\u05e8\u05d5\u05da \u05de\u05d3\u05d9";
+          if (kv.Key == "rating") { double r; if (sv != "" && (!double.TryParse(sv, NumberStyles.Float, IC, out r) || r < 1 || r > 5)) return "\u05d3\u05d9\u05e8\u05d5\u05d2 \u05d7\u05d9\u05d9\u05d1 \u05dc\u05d4\u05d9\u05d5\u05ea 1 \u05e2\u05d3 5"; }
           if (v == null || sv == "") man.Remove(kv.Key); else man[kv.Key] = v;
           if (Demo && kv.Key == "distance_m") { double dm; if (double.TryParse(sv, NumberStyles.Float, IC, out dm)) World.DistanceM = dm; }
         }
@@ -1292,7 +1567,7 @@ public class XLab {
   XRec liveRec; XBoard liveRecBoard; string liveRecFile; DateTime liveRecAt;
   public string StartLiveRec() {
     if (liveRec != null) return "";
-    XBoard b = AudioBoard(); if (b == null) return "no board with audio";
+    XBoard b = AudioBoard(); if (b == null) return "\u05d0\u05d9\u05df \u05dc\u05d5\u05d7 \u05e9\u05de\u05e7\u05d1\u05dc \u05d0\u05d5\u05d3\u05d9\u05d5";
     string day = Path.Combine(ResultsDir, DateTime.Now.ToString("yyyy-MM-dd", IC)); Directory.CreateDirectory(day);
     liveRecFile = Path.Combine(day, "live-" + DateTime.Now.ToString("HHmmss", IC) + ".wav");
     liveRecBoard = b; liveRecAt = DateTime.Now; liveRec = b.StartRec(); return "";
@@ -1331,8 +1606,9 @@ public class XLab {
     Directory.CreateDirectory(dir);
     long nx; short[] pcm = b.Since(0, b.Rate * 10, out nx);
     var rec = new XRec(); rec.Rate = b.Rate; rec.EndMs = NowMs; rec.StartMs = NowMs - (b.Rate > 0 ? pcm.Length * 1000.0 / b.Rate : 0);
-    int off = 0; foreach (var f in b.RecentFrames(10000)) { rec.Frames.Add(f); rec.Offsets.Add(off); off += b.Rate * 20 / 1000; }
     var txs = TxSta(); string src = XJson.S(XJson.Sub(txs, "cfg"), "src");
+    double fms = XJson.D(XJson.Sub(txs, "cfg"), "frame_ms"); if (double.IsNaN(fms) || fms <= 0) fms = 20;   // real frame length (H11)
+    int off = 0; foreach (var f in b.RecentFrames(10000)) { rec.Frames.Add(f); rec.Offsets.Add(off); off += (int)(b.Rate * fms / 1000); }
     var samples = new List<Dictionary<string, object>>(); var s = new Dictionary<string, object>(); s["rx"] = RxBoard() != null ? RxBoard().Sta : null; s["tx"] = txs; samples.Add(s);
     var cfg = XJson.Sub(txs, "cfg") ?? new Dictionary<string, object>();
     var run = new Dictionary<string, object>();
@@ -1422,11 +1698,17 @@ public class XWeb {
       int qi = url.IndexOf('?'); if (qi >= 0) { path = url.Substring(0, qi); qs = url.Substring(qi + 1); }
       Match cl = Regex.Match(head, @"(?im)^content-length:\s*(\d+)");
       int blen = cl.Success ? int.Parse(cl.Groups[1].Value) : 0;
-      if (blen > 1 << 20) { Err(ns, "413 Too Large", "body too large"); return; }
+      if (blen > 1 << 20) { Err(ns, "413 Too Large", "\u05d2\u05d5\u05e3 \u05d4\u05d1\u05e7\u05e9\u05d4 \u05d2\u05d3\u05d5\u05dc \u05de\u05d3\u05d9"); return; }
       byte[] body = new byte[blen]; int got = 0;
       while (got < blen) { int n = ns.Read(body, got, blen - got); if (n <= 0) break; got += n; }
+      // H14: only this machine's own pages (Host 127.0.0.1 / localhost), POST only as JSON (no cross-site form posts)
+      Match hm = Regex.Match(head, @"(?im)^host:[ \t]*([^\r\n]*)");
+      string host = hm.Success ? hm.Groups[1].Value.Trim().ToLowerInvariant() : "";
+      int hc = host.LastIndexOf(':'); if (hc > 0 && !host.EndsWith("]")) host = host.Substring(0, hc);
+      if (host != "127.0.0.1" && host != "localhost") { Err(ns, "403 Forbidden", "\u05db\u05ea\u05d5\u05d1\u05ea Host \u05dc\u05d0 \u05de\u05d5\u05e8\u05e9\u05d9\u05ea"); return; }
+      if (method == "POST" && !Regex.IsMatch(head, @"(?im)^content-type:[ \t]*application/json")) { Err(ns, "415 Unsupported Media Type", "\u05e0\u05d3\u05e8\u05e9 Content-Type: application/json"); return; }
       var js = blen > 0 ? XJson.Obj(Encoding.UTF8.GetString(body, 0, got)) : null;
-      if (method == "POST" && blen > 0 && js == null) { Err(ns, "400 Bad Request", "body must be a JSON object"); return; }
+      if (method == "POST" && blen > 0 && js == null) { Err(ns, "400 Bad Request", "\u05d2\u05d5\u05e3 \u05d4\u05d1\u05e7\u05e9\u05d4 \u05d7\u05d9\u05d9\u05d1 \u05dc\u05d4\u05d9\u05d5\u05ea \u05d0\u05d5\u05d1\u05d9\u05d9\u05e7\u05d8 JSON"); return; }
       Route(ns, method, path, Query(qs), js ?? new Dictionary<string, object>());
     } catch (Exception e) { try { lab.Note("http: " + e.Message); } catch { } }
     finally { try { c.Close(); } catch { } }
@@ -1444,7 +1726,7 @@ public class XWeb {
       }
       case "/api/wav": {
         string p; q.TryGetValue("f", out p); p = lab.WavPath(p);
-        if (p == null) { Err(ns, "404 Not Found", "no such wav"); return; }
+        if (p == null) { Err(ns, "404 Not Found", "\u05e7\u05d5\u05d1\u05e5 \u05d4\u05e9\u05de\u05e2 \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0"); return; }
         Send(ns, "200 OK", "audio/wav", File.ReadAllBytes(p), null); return;
       }
       case "/api/export.csv":
@@ -1454,18 +1736,21 @@ public class XWeb {
         Json(ns, lab.LivePcm(since)); return;
       }
       case "/api/quit": lab.QuitRequested = true; Json(ns, Ok(null)); return;
+      case "/api/settings":
+        if (post) { string se = lab.SetSettings(b); if (se != "") { Json(ns, Ok(se)); return; } }
+        { var sd = lab.Settings(); sd["ok"] = true; Json(ns, XJson.Ser(sd)); } return;
     }
-    if (!post) { Err(ns, "404 Not Found", "unknown " + path); return; }
+    if (!post) { Err(ns, "404 Not Found", "\u05e0\u05ea\u05d9\u05d1 \u05dc\u05d0 \u05de\u05d5\u05db\u05e8: " + path); return; }
     switch (path) {
       case "/api/cmd": {
         string port = XJson.S(b, "port"), line = XJson.S(b, "line").Trim();
         XBoard bd = lab.ByPort(port);
-        if (bd == null) { Json(ns, Ok("no board on " + port)); return; }
-        if (!CmdRx.IsMatch(line)) { Json(ns, Ok("bad command")); return; }
+        if (bd == null) { Json(ns, Ok("\u05d0\u05d9\u05df \u05dc\u05d5\u05d7 \u05d1-" + port)); return; }
+        if (!CmdRx.IsMatch(line)) { Json(ns, Ok("\u05e4\u05e7\u05d5\u05d3\u05d4 \u05dc\u05d0 \u05ea\u05e7\u05d9\u05e0\u05d4")); return; }
         bd.Log("> " + line);
-        Json(ns, Ok(bd.Send(line) ? null : "send failed")); return;
+        Json(ns, Ok(bd.Send(line) ? null : "\u05d4\u05e9\u05dc\u05d9\u05d7\u05d4 \u05dc\u05dc\u05d5\u05d7 \u05e0\u05db\u05e9\u05dc\u05d4")); return;
       }
-      case "/api/nick": Json(ns, Ok(lab.SetNick(XJson.S(b, "mac"), XJson.S(b, "nick")) ? null : "bad mac")); return;
+      case "/api/nick": Json(ns, Ok(lab.SetNick(XJson.S(b, "mac"), XJson.S(b, "nick")) ? null : "\u05db\u05ea\u05d5\u05d1\u05ea MAC \u05dc\u05d0 \u05ea\u05e7\u05d9\u05e0\u05d4")); return;
       case "/api/flash": Json(ns, Ok(lab.StartFlash(XJson.S(b, "port"), XJson.S(b, "role")))); return;
       case "/api/run": {
         double so = XJson.D(b, "stepS");
@@ -1473,14 +1758,22 @@ public class XWeb {
         Json(ns, e == "" ? "{\"ok\":true,\"runId\":\"" + Esc(Convert.ToString(lab.Run["id"])) + "\"}" : Ok(e)); return;
       }
       case "/api/stop": lab.StopRun(); Json(ns, Ok(null)); return;
-      case "/api/next": Json(ns, Ok(lab.Next() ? null : "run is not waiting")); return;
+      case "/api/next": Json(ns, Ok(lab.Next(XJson.Sub(b, "fields")))); return;
+      case "/api/retry": Json(ns, Ok(lab.Retry())); return;
+      case "/api/skip": Json(ns, Ok(lab.Skip())); return;
+      case "/api/demo/usb": case "/api/demo/supply": case "/api/demo/deaf": {
+        if (!lab.Demo || lab.World == null) { Json(ns, Ok("\u05e8\u05e7 \u05d1\u05de\u05e6\u05d1 \u05d4\u05d3\u05d2\u05de\u05d4")); return; }
+        object ov2; bool on2 = b.TryGetValue("on", out ov2) && ov2 is bool && (bool)ov2;
+        if (path == "/api/demo/usb") lab.World.UsbOn = on2; else if (path == "/api/demo/supply") lab.World.SupplyOn = on2; else lab.World.Deaf = on2;
+        Json(ns, Ok(null)); return;
+      }
       case "/api/step": {
         double st = XJson.D(b, "step");
         Json(ns, Ok(lab.SaveStep(XJson.S(b, "runId"), double.IsNaN(st) ? -1 : (int)st, XJson.Sub(b, "fields")))); return;
       }
       case "/api/done": {
         object dv; bool done = b.TryGetValue("done", out dv) && dv is bool && (bool)dv;
-        Json(ns, Ok(lab.SetDone(XJson.S(b, "testId"), done) ? null : "bad test id")); return;
+        Json(ns, Ok(lab.SetDone(XJson.S(b, "testId"), done) ? null : "\u05de\u05d6\u05d4\u05d4 \u05d1\u05d3\u05d9\u05e7\u05d4 \u05dc\u05d0 \u05ea\u05e7\u05d9\u05df")); return;
       }
       case "/api/live/rec": {
         object ov; bool on = b.TryGetValue("on", out ov) && ov is bool && (bool)ov;
@@ -1490,9 +1783,9 @@ public class XWeb {
       }
       case "/api/live/snapshot": {
         string id = lab.Snapshot(XJson.S(b, "notes"));
-        Json(ns, id == null ? Ok("no board with audio") : "{\"ok\":true,\"runId\":" + XJson.Ser(id) + "}"); return;
+        Json(ns, id == null ? Ok("\u05d0\u05d9\u05df \u05dc\u05d5\u05d7 \u05e9\u05de\u05e7\u05d1\u05dc \u05d0\u05d5\u05d3\u05d9\u05d5") : "{\"ok\":true,\"runId\":" + XJson.Ser(id) + "}"); return;
       }
     }
-    Err(ns, "404 Not Found", "unknown " + path);
+    Err(ns, "404 Not Found", "\u05e0\u05ea\u05d9\u05d1 \u05dc\u05d0 \u05de\u05d5\u05db\u05e8: " + path);
   }
 }
