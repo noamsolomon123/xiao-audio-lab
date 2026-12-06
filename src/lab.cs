@@ -115,8 +115,8 @@ public static class XWav {
 
 // ============================================================================
 //  Codecs: must match src/fw.ino. ids 0 pcm16, 1 pcm8, 2 ulaw, 3 ima-adpcm
-//  ADPCM block = header (pred i16 LE, index u8, 0) + nibbles, low nibble first;
-//  the header is the predictor state before the first nibble (not a sample).
+//  ADPCM block (one per XAUD frame) = header (first sample i16 LE, step index u8, 0) + nibbles for
+//  samples 1..n-1, low nibble first; XAUD flags bit0 = the last high nibble is padding (as fw.ino).
 // ============================================================================
 public class XAdpcmState { public int Pred; public int Index; }
 public static class XCodec {
@@ -150,34 +150,41 @@ public static class XCodec {
     return st.Pred;
   }
   public static byte[] AdpcmEncodeBlock(short[] x, int off, int n, XAdpcmState st) {
-    var b = new byte[4 + (n + 1) / 2];
+    if (n <= 0) return new byte[0];
+    var b = new byte[4 + n / 2];
+    st.Pred = x[off];
     b[0] = (byte)(st.Pred & 0xFF); b[1] = (byte)((st.Pred >> 8) & 0xFF); b[2] = (byte)st.Index; b[3] = 0;
-    for (int i = 0; i < n; i++) {
+    for (int i = 1; i < n; i++) {
       int diff = x[off + i] - st.Pred, nib = 0, step = Steps[st.Index];
       if (diff < 0) { nib = 8; diff = -diff; }
       if (diff >= step) { nib |= 4; diff -= step; } step >>= 1;
       if (diff >= step) { nib |= 2; diff -= step; } step >>= 1;
       if (diff >= step) nib |= 1;
       AdpcmStep(nib, st);
-      if ((i & 1) == 0) b[4 + i / 2] = (byte)nib; else b[4 + i / 2] |= (byte)(nib << 4);
+      int k = i - 1;
+      if ((k & 1) == 0) b[4 + k / 2] = (byte)nib; else b[4 + k / 2] |= (byte)(nib << 4);
     }
     return b;
   }
+  public static int AdpcmFlags(int n) { return (n > 0 && (n - 1) % 2 == 1) ? 1 : 0; }
   public static byte[] Encode(int codec, short[] x) {
     if (codec == 1) { var b = new byte[x.Length]; for (int i = 0; i < x.Length; i++) b[i] = (byte)(sbyte)(x[i] >> 8); return b; }
     if (codec == 2) { var b = new byte[x.Length]; for (int i = 0; i < x.Length; i++) b[i] = UlawEnc(x[i]); return b; }
-    if (codec == 3) return AdpcmEncodeBlock(x, 0, x.Length, new XAdpcmState());
+    if (codec == 3) return AdpcmEncodeBlock(x, 0, x.Length, new XAdpcmState());  // caller passes flags = AdpcmFlags(n)
     var o = new byte[x.Length * 2]; Buffer.BlockCopy(x, 0, o, 0, o.Length); return o;
   }
-  public static short[] Decode(int codec, byte[] b) { return Decode(codec, b, 0, b.Length); }
-  public static short[] Decode(int codec, byte[] b, int off, int n) {
+  public static short[] Decode(int codec, byte[] b) { return Decode(codec, b, 0, b.Length, -1); }
+  public static short[] Decode(int codec, byte[] b, int flags) { return Decode(codec, b, 0, b.Length, flags); }
+  // flags < 0: unknown (ADPCM decodes every nibble)
+  public static short[] Decode(int codec, byte[] b, int off, int n, int flags) {
     if (codec == 1) { var x = new short[n]; for (int i = 0; i < n; i++) x[i] = (short)(((sbyte)b[off + i]) << 8); return x; }
     if (codec == 2) { var x = new short[n]; for (int i = 0; i < n; i++) x[i] = UlawDec(b[off + i]); return x; }
     if (codec == 3) {
       if (n < 4) return new short[0];
       var st = new XAdpcmState(); st.Pred = (short)(b[off] | (b[off + 1] << 8)); st.Index = Math.Min(88, (int)b[off + 2]);
-      var x = new short[(n - 4) * 2];
-      for (int i = 0; i < x.Length; i++) { int by = b[off + 4 + i / 2]; x[i] = (short)AdpcmStep((i & 1) == 0 ? by & 15 : by >> 4, st); }
+      int cnt = 1 + (n - 4) * 2 - ((flags > 0 && (flags & 1) != 0) ? 1 : 0);
+      var x = new short[cnt]; x[0] = (short)st.Pred;
+      for (int i = 1; i < cnt; i++) { int k = i - 1, by = b[off + 4 + k / 2]; x[i] = (short)AdpcmStep((k & 1) == 0 ? by & 15 : by >> 4, st); }
       return x;
     }
     var p = new short[n / 2]; Buffer.BlockCopy(b, off, p, 0, p.Length * 2); return p;
@@ -207,7 +214,7 @@ public static class XPacket {
     f.Rate = BitConverter.ToUInt16(b, off + 8); f.Codec = b[off + 10]; f.Flags = b[off + 11]; f.Rssi = (sbyte)b[off + 12];
     f.NBytes = Math.Min(BitConverter.ToUInt16(b, off + 14), len - 16);
     if (f.Codec > 3 || f.Rate < 1000) return null;
-    f.Pcm = XCodec.Decode(f.Codec, b, off + 16, f.NBytes);
+    f.Pcm = XCodec.Decode(f.Codec, b, off + 16, f.NBytes, f.Flags);
     return f;
   }
 }

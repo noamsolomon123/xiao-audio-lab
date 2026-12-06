@@ -86,11 +86,15 @@ Check 'ulaw known values' ([XCodec]::UlawEnc(0) -eq 0xFF -and [XCodec]::UlawDec(
 $fr20 = 320; $dec = New-Object System.Collections.Generic.List[int16]; $st = New-Object XAdpcmState
 for ($o = 0; $o + $fr20 -le $t2.Length; $o += $fr20) {
   $blk = [XCodec]::AdpcmEncodeBlock($t2, $o, $fr20, $st)
-  if ($o -eq 0) { Check "adpcm block size ($($blk.Length) = 4 + $fr20/2)" ($blk.Length -eq 4 + $fr20 / 2) }
-  $dec.AddRange([XCodec]::Decode(3, $blk))
+  if ($o -eq 0) { Check "adpcm block size ($($blk.Length) = 4 + (320-1) nibbles)" ($blk.Length -eq 4 + $fr20 / 2) }
+  $dec.AddRange([XCodec]::Decode(3, $blk, [XCodec]::AdpcmFlags($fr20)))
 }
 $ad = $dec.ToArray()
 Check "adpcm SNR > 20 dB (got $([Math]::Round((CodecSnr $t2 $ad),1)))" ($ad.Length -eq $t2.Length -and (CodecSnr $t2 $ad) -gt 20)
+
+Check 'adpcm first sample is the header' ($ad[0] -eq $t2[0] -and $ad[320] -eq $t2[320])
+$odd = [XCodec]::AdpcmEncodeBlock($t2, 0, 160, (New-Object XAdpcmState))
+Check "adpcm 160 samples -> pad flag, decodes 160 (got $([XCodec]::Decode(3, $odd, [XCodec]::AdpcmFlags(160)).Length))" ([XCodec]::AdpcmFlags(160) -eq 1 -and [XCodec]::Decode(3, $odd, 1).Length -eq 160)
 
 # ---- XAUD packet header ----
 $pl = [XCodec]::Encode(0, $t2[0..159])
