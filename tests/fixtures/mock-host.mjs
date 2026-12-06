@@ -18,7 +18,7 @@ let rxPkts = 0, lostPkts = 0;
 const t0 = Date.now();
 const done = { 'p01-baseline-radio-off': true, 'm01-self-noise': true };
 const runs = [];
-let run = null, flash = null, liveRec = false, pcmSeq = 0;
+let run = null, flash = null, liveRec = null, pcmSeq = 0, runStep = 0, runPhase = '';
 const log = { COM5: ['boot ok', 'role tx', 'paired 34:85:18:B2:91:0C'], COM7: ['boot ok', 'role rx', 'beacon ch 6'] };
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -32,8 +32,8 @@ function boards() {
   const rxSta = { role: 'rx', fw: '1.0', mac: '34:85:18:B2:91:0C', link: rxCfg.link, cfg: { ...rxCfg }, rssi: rssiNow(), rxPkts, lostPkts, kbps: r1(txCfg.codec === 'adpcm' ? 64 + rnd(-2, 2) : 256 + rnd(-6, 6)), jitterMs: r1(rnd(1, 4)), rttMs: r1(rnd(6, 11)), peer: 'connected', peerMac: '34:85:18:A1:3A:F1', cpuMhz: 240, heap: 250000, tempC: 39.5, upMs: up, txFw: '1.0' };
   return [
     { port: 'COM5', model: 'S3 Sense', mac: txSta.mac, nick: nicks[txSta.mac] || '', role: 'tx', fw: '1.0', ok: true, sta: txSta, log: log.COM5.slice(-20) },
-    { port: 'COM7', model: 'S3', mac: rxSta.mac, nick: nicks[rxSta.mac] || '', role: 'rx', fw: '1.0', ok: true, sta: rxSta, log: log.COM7.slice(-20) },
-    { port: 'COM9', model: 'unknown', mac: '', nick: '', role: '', fw: '', ok: true, sta: null, log: [] }
+    { port: 'COM7', model: 'S3', mac: rxSta.mac, nick: nicks[rxSta.mac] || '', role: 'rx', fw: '1.0', ok: true, sta: rxSta, remote: { ...txSta, relay: 1 }, log: log.COM7.slice(-20) },
+    { port: 'COM9', model: 'unknown', mac: '', nick: '', role: '', fw: '', ok: false, sta: null, log: [] }
   ];
 }
 
@@ -72,24 +72,26 @@ function startRun(testId) {
   const now = new Date();
   const runId = now.toISOString().slice(0, 10) + '/' + testId + '-' + now.toTimeString().slice(0, 8).replace(/:/g, '');
   const values = t.sweep ? t.sweep.values : [null];
-  run = { runId, testId, time: now.toISOString(), boardNick: nicks['34:85:18:A1:3A:F1'], status: 'running', sweepKey: t.sweep ? t.sweep.key : null, total: values.length, step: 0, phase: 'settle', steps: [] };
+  run = { id: runId, testId, title: t.title, stage: t.stage, started: now.toISOString().slice(0, 19), state: 'running', notes: '', params: t.params, sweep: t.sweep, boards: { tx: { port: 'COM5', nick: nicks['34:85:18:A1:3A:F1'] }, rx: { port: 'COM7', nick: nicks['34:85:18:B2:91:0C'] } }, steps: [] };
+  runPhase = 'start'; runStep = 0;
   let i = 0;
   const tick = () => {
-    if (!run || run.runId !== runId) return;
-    if (i >= values.length) { run.status = 'done'; runs.push({ ...run }); run = null; return; }
-    run.step = i; run.phase = 'settle 2 s';
+    if (!run || run.id !== runId) return;
+    if (i >= values.length) { run.state = 'done'; run = null; return; }
+    runStep = i + 1; runPhase = 'settle';
     setTimeout(() => {
-      if (!run || run.runId !== runId) return;
-      run.phase = 'מקליט';
+      if (!run || run.id !== runId) return;
+      runPhase = 'record';
       setTimeout(() => {
-        if (!run || run.runId !== runId) return;
+        if (!run || run.id !== runId) return;
         const cfg = { ...txCfg, ...t.params };
         if (t.sweep) cfg[t.sweep.key] = values[i];
-        run.steps.push({ step: i, value: values[i], cfg, metrics: fakeMetrics(t, cfg), fields: {}, wav: runId + '/step-' + i + '.wav' });
+        run.steps.push({ n: i + 1, key: t.sweep ? t.sweep.key : null, value: values[i], cfg, metrics: fakeMetrics(t, cfg), manual: {}, wav: 'step-' + (i + 1) + '.wav', err: '' });
         i++; tick();
       }, 1200);
     }, 500);
   };
+  runs.push(run);
   tick();
   return { ok: true, runId };
 }
@@ -100,8 +102,8 @@ function seedRuns() {
     const when = new Date(Date.now() - rnd(1, 48) * 3600e3);
     const values = t.sweep ? t.sweep.values : [null];
     const runId = when.toISOString().slice(0, 10) + '/' + id + '-' + when.toTimeString().slice(0, 8).replace(/:/g, '');
-    runs.push({ runId, testId: id, time: when.toISOString(), boardNick: Math.random() < 0.5 ? 'Sense-A' : 'Sense-B', status: 'done', sweepKey: t.sweep ? t.sweep.key : null,
-      steps: values.map((v, i) => { const cfg = { ...cfgDefaults, ...t.params }; if (t.sweep) cfg[t.sweep.key] = v; return { step: i, value: v, cfg, metrics: fakeMetrics(t, cfg), fields: t.manual.includes('mA_avg') ? { mA_avg: Math.round(70 + Number(cfg.txpwr || 14) * 3 + rnd(-3, 3)) } : {}, wav: runId + '/step-' + i + '.wav' }; }) });
+    runs.push({ id: runId, testId: id, title: t.title, stage: t.stage, started: when.toISOString().slice(0, 19), state: 'done', notes: '', boards: { tx: { port: 'COM5', nick: Math.random() < 0.5 ? 'Sense-A' : 'Sense-B' }, rx: { port: 'COM7', nick: 'Dongle-1' } },
+      steps: values.map((v, i) => { const cfg = { ...cfgDefaults, ...t.params }; if (t.sweep) cfg[t.sweep.key] = v; return { n: i + 1, key: t.sweep ? t.sweep.key : null, value: v, cfg, metrics: fakeMetrics(t, cfg), manual: t.manual.includes('mA_avg') ? { mA_avg: Math.round(70 + Number(cfg.txpwr || 14) * 3 + rnd(-3, 3)) } : {}, wav: 'step-' + (i + 1) + '.wav', err: '' }; }) });
   }
 }
 seedRuns();
@@ -117,13 +119,14 @@ let phase = 0;
 function livePcm(since) {
   const rate = 16000, n = 3200; const a = Buffer.alloc(n * 2);
   for (let i = 0; i < n; i++) { phase += 2 * Math.PI * 440 / rate; a.writeInt16LE(Math.round(6000 * Math.sin(phase) * (0.6 + 0.4 * Math.sin(phase / 900)) + rnd(-200, 200)), i * 2); }
-  pcmSeq++;
-  return { next: pcmSeq, rate, chunks: [{ seq: pcmSeq, pcm: a.toString('base64') }] };
+  pcmSeq += n;
+  const samples = []; for (let i = 0; i < n; i++) samples.push(a.readInt16LE(i * 2));
+  return { board: 'COM7', rate, next: pcmSeq, samples };
 }
 
 function csv() {
   const rows = [['test', 'stage', 'config', 'metrics', 'fields', 'time', 'board']];
-  for (const r of runs) for (const s of r.steps) rows.push([r.testId, byId[r.testId]?.stage, JSON.stringify(s.cfg), JSON.stringify(s.metrics), JSON.stringify(s.fields), r.time, r.boardNick]);
+  for (const r of runs) for (const s of r.steps) rows.push([r.testId, r.stage, JSON.stringify(s.cfg), JSON.stringify(s.metrics), JSON.stringify(s.manual), r.started, r.boards && r.boards.tx && r.boards.tx.nick]);
   return '﻿' + rows.map((r) => r.map((c) => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
 }
 
@@ -138,7 +141,7 @@ http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, fs.readFileSync(path.join(root, 'src', 'ui.html')), 'text/html; charset=utf-8');
     if (p === '/api/catalog') return send(res, 200, catalog);
-    if (p === '/api/state') return send(res, 200, { version: '0.1.0-mock', fwExpected: '1.0', demo: true, boards: boards(), run, flash, live: { rec: liveRec }, done });
+    if (p === '/api/state') return send(res, 200, { version: '0.1.0-mock', fwExpected: '1.0', demo: true, boards: boards(), link: txCfg.link, tx: 'COM5', rx: 'COM7', run: run && { id: run.id, testId: run.testId, title: run.title, state: run.state, step: runStep, steps: run.sweep ? run.sweep.values.length : 1, phase: runPhase, secsLeft: 1.2, msg: '' }, flash, live: { board: 'COM7', rate: 16000, levelDb: -24.3, peakDb: -14.8, rec: liveRec } });
     if (p === '/api/results') return send(res, 200, { runs, done });
     if (p === '/api/wav') return send(res, 200, wav(), 'audio/wav');
     if (p === '/api/export.csv') return send(res, 200, csv(), 'text/csv; charset=utf-8');
@@ -154,21 +157,22 @@ http.createServer(async (req, res) => {
       }
       case '/api/nick': nicks[b.mac] = b.nick; return send(res, 200, { ok: true });
       case '/api/flash': {
-        flash = { port: b.port, role: b.role, pct: 0, log: ['arduino-cli upload -p ' + b.port] };
+        flash = { port: b.port, role: b.role, pct: 0, done: false, ok: false, err: '', log: ['arduino-cli upload -p ' + b.port] };
         const iv = setInterval(() => { flash.pct += 10; flash.log.push('Writing at 0x' + (flash.pct * 4096).toString(16) + '... (' + flash.pct + ' %)'); if (flash.pct >= 100) { clearInterval(iv); flash.log.push('Hard resetting via RTS pin...', 'role ' + b.role, 'save'); setTimeout(() => flash = null, 4000); } }, 400);
         return send(res, 200, { ok: true });
       }
       case '/api/run': { if (run) return send(res, 409, { error: 'busy' }); const r = startRun(b.testId); return r ? send(res, 200, r) : send(res, 404, { error: 'no test' }); }
-      case '/api/stop': if (run) { run.status = 'stopped'; runs.push({ ...run }); run = null; } return send(res, 200, { ok: true });
+      case '/api/stop': if (run) { run.state = 'stopped'; run = null; } return send(res, 200, { ok: true });
       case '/api/step': {
-        const r = runs.find((x) => x.runId === b.runId) || (run && run.runId === b.runId ? run : null);
-        if (!r) return send(res, 404, { error: 'no run' });
-        const s = r.steps.find((x) => x.step === b.step); if (!s) return send(res, 404, { error: 'no step' });
-        Object.assign(s.fields, b.fields || {}); return send(res, 200, { ok: true });
+        const r = runs.find((x) => x.id === b.runId);
+        if (!r) return send(res, 200, { ok: false, err: 'unknown run' });
+        if (b.step === 0) { r.notes = String((b.fields || {}).notes ?? ''); return send(res, 200, { ok: true }); }
+        const s = r.steps.find((x) => x.n === b.step); if (!s) return send(res, 200, { ok: false, err: 'bad step' });
+        Object.assign(s.manual, b.fields || {}); return send(res, 200, { ok: true });
       }
       case '/api/done': done[b.testId] = !!b.done; return send(res, 200, { ok: true });
-      case '/api/live/rec': liveRec = !!b.on; return send(res, 200, { ok: true });
-      case '/api/live/snapshot': runs.push({ runId: 'snap-' + Date.now(), testId: null, time: new Date().toISOString(), boardNick: 'Sense-A', status: 'snapshot', steps: [{ step: 0, cfg: { ...txCfg }, metrics: {}, fields: { notes: b.notes || '' } }] }); return send(res, 200, { ok: true });
+      case '/api/live/rec': liveRec = b.on ? { file: 'live-' + Date.now() + '.wav', secs: 0 } : null; return send(res, 200, { ok: true });
+      case '/api/live/snapshot': { const id = new Date().toISOString().slice(0, 10) + '/live-' + Date.now(); runs.push({ id, testId: 'live', title: 'live snapshot', stage: null, started: new Date().toISOString().slice(0, 19), state: 'done', notes: b.notes || '', boards: { tx: { port: 'COM5', nick: 'Sense-A' } }, steps: [{ n: 1, key: null, value: null, cfg: { ...txCfg }, metrics: fakeMetrics({ metrics: ['level_dbfs', 'rssi_avg', 'loss_pct'] }, txCfg), manual: {}, wav: 'step-1.wav', err: '' }] }); return send(res, 200, { ok: true, runId: id }); }
     }
     send(res, 404, { error: 'not found' });
   } catch (e) { send(res, 500, { error: String(e) }); }

@@ -204,6 +204,7 @@ const CFG = {
 const CFG_UNIT = { rate: 'Hz', frame_ms: 'ms', txpwr: 'dBm', cpu: 'MHz', gain: 'dB', ch: '' };
 const LINK_NAME = { usb: 'USB', udp: 'WiFi UDP', tcp: 'WiFi TCP', espnow: 'ESP-NOW', ble: 'BLE' };
 const SIGNAL_NAME = { tone1k: 'טון 1 kHz מהרמקול', sweep: 'סוויפ 100 Hz-8 kHz', silence: 'שקט', clicks: 'קליקים 1/ש\'', speech: 'דיבור (אתה מדבר)', none: 'בלי אות מהמחשב' };
+const PHASE_NAME = { start: 'מתחיל', config: 'שולח הגדרות', settle: 'התייצבות', record: 'מקליט', analyse: 'מנתח' };
 const STATUS_NAME = { done: 'הסתיים', stopped: 'נעצר', running: 'רץ', snapshot: 'צילום מצב', error: 'שגיאה' };
 const ROLE_NAME = { tx: 'משדר', rx: 'דונגל' };
 const SERIES = ['#5b8def', '#3fb6b0', '#d9a441', '#a07be0', '#c0c8d4', '#d08770', '#7fb0d8', '#b5a46a'];
@@ -276,21 +277,23 @@ function normRuns(r) {
     raw: x,
     id: pick(x, 'runId', 'id', 'dir', 'path'),
     testId: pick(x, 'testId', 'test'),
-    time: pick(x, 'time', 'started', 'start', 'ts'),
-    board: pick(x, 'boardNick', 'board', 'nick', 'txNick') || (x.tx && x.tx.nick) || '',
-    status: pick(x, 'status', 'state') || '',
-    sweepKey: pick(x, 'sweepKey') || (x.sweep && x.sweep.key),
-    steps: (pick(x, 'steps') || []).map(normStep)
+    time: pick(x, 'started', 'time', 'start', 'ts'),
+    board: pick(x, 'boardNick', 'txNick') || (x.boards && x.boards.tx && (x.boards.tx.nick || x.boards.tx.port)) || (x.tx && x.tx.nick) || (typeof x.board === 'string' ? x.board : '') || '',
+    status: pick(x, 'state', 'status') || '',
+    notes: x.notes || '',
+    sweepKey: pick(x, 'sweepKey') || (x.sweep && x.sweep.key) || (Array.isArray(x.steps) && x.steps[0] && x.steps[0].key) || null,
+    steps: (Array.isArray(x.steps) ? x.steps : []).map(normStep)
   })).sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
 }
 function normStep(s, i) {
   return {
     raw: s,
-    i: pick(s, 'step', 'i', 'index') ?? i,
+    i: pick(s, 'n', 'step', 'index') ?? (i + 1),
+    err: s.err || '',
     value: pick(s, 'value', 'sweepValue', 'x'),
     cfg: s.cfg || s.config || {},
     metrics: s.metrics || s.auto || {},
-    fields: s.fields || s.manual || {},
+    fields: s.manual || s.fields || {},
     wav: pick(s, 'wav', 'file', 'wavFile')
   };
 }
@@ -299,7 +302,7 @@ function boardBy(role) { return boards().find((b) => (b.role || (b.sta && b.sta.
 function txInfo() {
   const tx = boardBy('tx'); if (tx) return { b: tx, sta: tx.sta || {}, via: '' };
   const rx = boardBy('rx'); const rs = rx && rx.sta;
-  const relayed = rs && (rs.tx || rs.txSta || rs.peerSta);
+  const relayed = (rx && rx.remote) || (rs && (rs.tx || rs.txSta || rs.peerSta));
   if (relayed) return { b: null, sta: relayed, via: 'דרך הדונגל' };
   return { b: null, sta: null, via: '' };
 }
@@ -372,7 +375,7 @@ function renderDetail() {
   const busyOther = ar && !running;
   const runs = runsFor(t.id);
   let run = null;
-  if (running) run = normRuns([ar])[0];
+  if (running) run = runs.find((r) => String(r.id) === String(pick(ar, 'id', 'runId'))) || null;
   else { const want = S.selRun[t.id]; run = runs.find((r) => r.id === want) || runs[0] || null; }
   let h = '<h1>' + bidi(t.title) + '</h1><div class="mu xs ltr" style="text-align:right">' + esc(t.id) + '</div>';
   h += '<div class="why">' + bidi(t.why) + '</div>';
@@ -387,10 +390,11 @@ function renderDetail() {
   if (running) h += '<button id="bStop">⏹ עצור</button>';
   else h += '<button class="pri" id="bRun"' + (busyOther ? ' disabled title="בדיקה אחרת רצה"' : '') + '>▶ הרץ</button>';
   if (running) {
-    const tot = pick(ar, 'total', 'of', 'nSteps') || (t.sweep ? t.sweep.values.length : 1);
-    const cur = pick(ar, 'step', 'cur', 'index') ?? 0;
-    const pct = isNum(ar.pct) ? ar.pct : Math.min(100, 100 * (cur + (isNum(ar.stepPct) ? ar.stepPct / 100 : 0)) / Math.max(1, tot));
-    h += '<span class="num sm">צעד ' + (Math.min(cur + 1, tot)) + '/' + tot + '</span><div class="prog"><i style="width:' + pct.toFixed(0) + '%"></i></div><span class="mu sm">' + esc(pick(ar, 'phase', 'status', 'msg') || '') + '</span>';
+    const tot = (isNum(ar.steps) ? ar.steps : pick(ar, 'total', 'of')) || (t.sweep ? t.sweep.values.length : 1);
+    const cur = Math.max(1, pick(ar, 'step') || 1); // 1-based (host RunStep)
+    const pct = Math.min(100, 100 * (cur - 1) / Math.max(1, tot));
+    const ph = pick(ar, 'phase') || ''; const left = isNum(ar.secsLeft) && ar.secsLeft > 0 ? ' · ' + fmtNum(ar.secsLeft) + ' s' : '';
+    h += '<span class="num sm">צעד ' + Math.min(cur, tot) + '/' + tot + '</span><div class="prog"><i style="width:' + pct.toFixed(0) + '%"></i></div><span class="mu sm">' + bidi((PHASE_NAME[ph] || ph) + left) + (ar.msg ? ' · ' + esc(ar.msg) : '') + '</span>';
   } else if (runs.length) {
     h += '<span class="mu sm">ריצה:</span><select id="runSel">' + runs.map((r) => '<option value="' + esc(r.id) + '"' + (run && r.id === run.id ? ' selected' : '') + '>' + esc(fmtTime(r.time)) + (r.board ? ' · ' + esc(r.board) : '') + ' · ' + r.steps.length + ' צעדים</option>').join('') + '</select>';
   }
@@ -401,12 +405,14 @@ function renderDetail() {
   if (run && run.steps.length) h += stepTable(t, run);
   else h += '<div class="empty">' + (running ? 'ממתין לצעד הראשון…' : 'עוד לא הורץ.') + '</div>';
   if (t.manual_sweep && run && !running && run.steps.length < t.manual_sweep.values.length) h += '<div class="mu sm" style="margin-top:6px">לבדיקה עם צעדים ידניים: אם הריצה עשתה צעד אחד, הרץ שוב לכל ערך ובחר את הערך בעמודה. כל ריצה נשמרת בנפרד.</div>';
+  if (run) h += '<div style="margin-top:10px"><div class="mu sm">הערות לריצה ✎</div><textarea id="runNotes" rows="2" style="width:100%">' + esc(run.notes) + '</textarea></div>';
   h += '<div class="row" style="margin-top:12px"><label class="row"><input type="checkbox" id="cDone"' + (S.done[t.id] ? ' checked' : '') + '> סמן כבוצע</label></div>';
   el.innerHTML = h;
-  const bR = $('bRun'); if (bR) bR.onclick = async () => { bR.disabled = true; await safe(api.run(t.id), 'הרצה'); poll(); };
+  const bR = $('bRun'); if (bR) bR.onclick = async () => { bR.disabled = true; const r = await safe(api.run(t.id), 'הרצה'); if (r && r.ok === false) { toast('לא הורץ: ' + (r.err || '')); bR.disabled = false; } poll(); };
   const bS = $('bStop'); if (bS) bS.onclick = async () => { await safe(api.stop(), 'עצירה'); poll(); };
   const rs = $('runSel'); if (rs) rs.onchange = () => { S.selRun[t.id] = rs.value; renderDetail(); };
   $('cDone').onchange = async (e) => { S.done[t.id] = e.target.checked; renderTree(); await safe(api.done(t.id, e.target.checked), 'סימון'); };
+  const rn = $('runNotes'); if (rn) rn.onchange = async () => { run.notes = rn.value; const r = await safe(api.step(run.id, 0, { notes: rn.value }), 'הערות'); if (r && r.ok === false) toast(r.error || r.msg || 'לא נשמר'); };
   wireStepTable(el, t, run);
 }
 function stepTable(t, run) {
@@ -424,7 +430,7 @@ function stepTable(t, run) {
   if (hasNotes) h += '<th>הערות ✎</th>';
   h += '</tr></thead><tbody>';
   run.steps.forEach((s, idx) => {
-    h += '<tr' + (curStep === s.i && ar ? ' class="cur"' : '') + ' data-step="' + esc(s.i) + '"><td class="n mu">' + (idx + 1) + '</td>';
+    h += '<tr' + (curStep === s.i && ar ? ' class="cur"' : '') + ' data-step="' + esc(s.i) + '"><td class="n mu"' + (s.err ? ' title="' + esc(s.err) + '"' : '') + '>' + (idx + 1) + (s.err ? ' <span class="xs">(' + esc(s.err) + ')</span>' : '') + '</td>';
     if (sk) h += '<td class="n">' + fmtNum(s.value !== undefined ? s.value : s.cfg[sk]) + '</td>';
     for (const m of t.metrics) h += m === 'fr' ? '<td>' + fmtFr(metricVal(s.metrics, 'fr')) + '</td>' : '<td class="n">' + fmtNum(metricVal(s.metrics, m), m) + '</td>';
     for (const m of manual) {
@@ -460,12 +466,12 @@ function wireStepTable(el, t, run) {
         if (v !== '' && f !== 'notes' && f !== 'obstacle' && isFinite(Number(v))) v = Number(v);
         const s = run.steps.find((x) => String(x.i) === String(step)); if (s) s.fields[f] = v;
         const ok = await safe(api.step(run.id, stepN, { [f]: v }), 'שמירה');
-        if (ok) inp.style.borderColor = '#3d5a8a', setTimeout(() => inp.style.borderColor = '', 600);
+        if (ok && ok.ok === false) toast('לא נשמר: ' + (ok.err || ok.error || '')); else if (ok) { inp.style.borderColor = '#3d5a8a'; setTimeout(() => inp.style.borderColor = '', 600); }
       };
       inp.addEventListener('change', save);
       if (inp.tagName === 'INPUT' && inp.placeholder) inp.addEventListener('dblclick', () => { if (!inp.value) { inp.value = inp.placeholder; save(); } });
     });
-    tr.querySelectorAll('[data-play]').forEach((b) => b.onclick = () => { const p = $('player'); p.src = api.wavUrl(b.dataset.play); p.play().catch((e) => toast('נגינה: ' + e.message)); });
+    tr.querySelectorAll('[data-play]').forEach((b) => b.onclick = () => { const p = $('player'); p.src = api.wavUrl(b.dataset.play.indexOf('/') < 0 ? run.id + '/' + b.dataset.play : b.dataset.play); p.play().catch((e) => toast('נגינה: ' + e.message)); });
   });
 }
 
@@ -561,10 +567,11 @@ async function sendCfg(k, v) {
   } else { toast('אין לוח לשלוח אליו'); return; }
   toast(k + ' = ' + v + ' נשלח');
 }
+function liveSt() { return (S.state && S.state.live) || {}; }
 function renderLiveStats() {
   const rx = boardBy('rx'); const rs = (rx && rx.sta) || {}; const ts = txInfo().sta || {};
   const items = [['RSSI', rs.rssi, 'dBm'], ['אובדן', S.lastLoss, '%'], ['קצב', rs.kbps, 'kbps'], ['ריצוד', rs.jitterMs, 'ms'], ['RTT', rs.rttMs, 'ms'],
-    ['רמה', L.rms, 'dBFS'], ['פיק', L.peak, 'dBFS'], ['טמפ\' משדר', ts.tempC, '°C'], ['CPU', ts.cpuMhz, 'MHz'], ['heap משדר', isNum(ts.heap) ? ts.heap / 1024 : undefined, 'KB']];
+    ['רמה', isNum(L.rms) ? L.rms : liveSt().levelDb, 'dBFS'], ['פיק', isNum(L.peak) ? L.peak : liveSt().peakDb, 'dBFS'], ['טמפ\' משדר', ts.tempC, '°C'], ['CPU', ts.cpuMhz, 'MHz'], ['heap משדר', isNum(ts.heap) ? ts.heap / 1024 : undefined, 'KB']];
   $('liveStats').innerHTML = items.map((x) => '<div class="stat"><div class="v">' + fmtNum(x[1]) + ' <span class="xs mu">' + x[2] + '</span></div><div class="k">' + x[0] + '</div></div>').join('');
   $('btnRec').textContent = (S.state && S.state.live && S.state.live.rec) ? '⏹ עצור הקלטה' : '⏺ הקלט WAV';
 }
@@ -680,7 +687,7 @@ function renderResults() {
     const t = S.byId[r.testId];
     const cfg = (r.steps[0] && r.steps[0].cfg) || (t && t.params) || {};
     const swk = stepColKey(t || {}, r); const cs = ['link', 'codec', 'rate', 'txpwr'].filter((k) => cfg[k] !== undefined && k !== swk).map((k) => cfgChip(k, cfg[k])).concat(swk ? ['סוויפ ' + swk] : []).join(' · ');
-    return '<tr><td><input type="checkbox" data-cmp="' + esc(r.id) + '"' + (S.cmpSel[r.id] ? ' checked' : '') + '></td><td class="num">' + esc(fmtTime(r.time)) + '</td><td><a data-open="' + esc(r.id) + '">' + bidi(t ? t.title : (r.testId || 'תוצאה חופשית')) + '</a></td><td>' + esc(t ? t.stage : '—') +
+    return '<tr><td><input type="checkbox" data-cmp="' + esc(r.id) + '"' + (S.cmpSel[r.id] ? ' checked' : '') + '></td><td class="num">' + esc(fmtTime(r.time)) + '</td><td><a data-open="' + esc(r.id) + '">' + bidi(t ? t.title : 'תוצאה חופשית') + '</a></td><td>' + esc(t ? t.stage : '—') +
       '</td><td>' + esc(r.board || '—') + '</td><td class="num">' + r.steps.length + '</td><td class="mu">' + esc(cs) + '</td><td class="mu">' + esc(STATUS_NAME[r.status] || r.status) + '</td></tr>';
   }).join('') : '<tr><td colspan="8" class="empty">אין תוצאות.</td></tr>';
   document.querySelectorAll('[data-cmp]').forEach((c) => c.onchange = () => { S.cmpSel[c.dataset.cmp] = c.checked; renderCmpMetrics(); drawCompare(); });
@@ -751,10 +758,10 @@ async function poll() {
   const rx = boardBy('rx'); S.lastLoss = lossPct(rx && rx.sta);
   pushHist(); renderTop();
   const ar = activeRun();
-  const key = ar ? JSON.stringify([pick(ar, 'testId', 'test'), pick(ar, 'step'), (ar.steps || []).length, pick(ar, 'phase', 'status'), Math.round(ar.pct || 0)]) : '';
+  const key = ar ? JSON.stringify([pick(ar, 'id', 'runId'), pick(ar, 'testId', 'test'), pick(ar, 'step'), pick(ar, 'phase', 'status'), ar.msg || '']) : '';
   if (key !== lastRunKey) {
     const ended = lastRunKey && !ar; lastRunKey = key;
-    if (ended) await loadResults();
+    if (ended || ar) await loadResults();
     if (S.screen === 'tests') { renderTree(); const ae = document.activeElement; if (!(ae && ae.closest && ae.closest('table.st'))) renderDetail(); }
   }
   if (S.screen === 'boards') renderBoards();
