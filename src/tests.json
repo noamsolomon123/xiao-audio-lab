@@ -1,0 +1,800 @@
+{
+  "version": 1,
+  "notes": "Catalog schema per spec. Optional extensions: manual_sweep {field, values} = steps where only a hand-set condition changes (distance, supply V, obstacle); a host that ignores it runs one step and the owner re-runs per value. Metric latency_ms = click play->arrival delay (extension).",
+  "stages": [
+    { "id": 1, "name": "חשמל בסיסי" },
+    { "id": 2, "name": "מיקרופון ואקוסטיקה" },
+    { "id": 3, "name": "קודק וקצב" },
+    { "id": 4, "name": "רדיו ופרוטוקול" },
+    { "id": 5, "name": "טווח ואנטנה" },
+    { "id": 6, "name": "סוללה ויציבות" }
+  ],
+  "tests": [
+    {
+      "id": "p01-baseline-radio-off",
+      "stage": 1,
+      "title": "זרם בסיס: רדיו כבוי, בלי שידור",
+      "why": "נקודת אפס: כמה הלוח צורך לפני שהרדיו והאודיו מוסיפים משהו. כל מספר אחר נמדד מולה.",
+      "setup": [
+        "ספק מעבדה 3.90 V על BAT+/BAT- של המשדר (פדים בגב הלוח), הגבלת זרם 500 mA.",
+        "מד זרם בטור ב-BAT+, טווח mA, ממוצע של 10 ש' לפחות.",
+        "בהגדרה הזו אין קישור רדיו: חבר את המשדר ב-USB רק כדי לשלוח הגדרות, ואז נתק את ה-USB ומדוד.",
+        "רשום V על הפדים (לא על תצוגת הספק) בעמודת V."
+      ],
+      "params": { "link": "usb", "radio": 0, "stream": 0, "cpu": 240, "led": 0, "src": "silence" },
+      "sweep": null,
+      "step_s": 20,
+      "signal": "none",
+      "metrics": ["temp_c", "heap"],
+      "manual": ["mA_avg", "V", "notes"]
+    },
+    {
+      "id": "p02-cpu-mhz-idle",
+      "stage": 1,
+      "title": "זרם מול תדר CPU (רדיו כבוי)",
+      "why": "כמה חוסך הורדת שעון CPU כשאין רדיו. קובע אם כדאי 80/160 MHz בפרופיל חסכוני.",
+      "setup": [
+        "כמו p01: ספק 3.90 V על BAT+/BAT-, מד זרם בטור ב-BAT+.",
+        "בכל צעד המתן 5 ש' להתייצבות ואז קרא ממוצע 10 ש'.",
+        "USB מנותק בזמן המדידה (אחרת המטען מזין את הלוח)."
+      ],
+      "params": { "link": "usb", "radio": 0, "stream": 0, "led": 0, "src": "silence" },
+      "sweep": { "key": "cpu", "values": [80, 160, 240] },
+      "step_s": 20,
+      "signal": "none",
+      "metrics": ["temp_c"],
+      "manual": ["mA_avg", "V", "notes"]
+    },
+    {
+      "id": "p03-boot-inrush",
+      "stage": 1,
+      "title": "זרם הדלקה (boot) ושקיעת מתח",
+      "why": "בהדלקה ה-RF עושה כיול ויש קפיצת זרם קצרה. סוללה קטנה או מווסת חלש יכולים לאתחל את הלוח בלולאה.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, מד זרם במצב Peak/Max-hold (או סקופ על נגד shunt של 0.1 Ω).",
+        "סקופ/מולטימטר במצב Min על BAT+ מול BAT- לקריאת שקיעת המתח.",
+        "כבה את יציאת הספק, אפס Peak, הדלק. חזור 3 פעמים ורשום את הגבוה.",
+        "הדונגל מחובר וקולט כדי שהמשדר יתחבר מיד אחרי ה-boot."
+      ],
+      "params": { "link": "espnow", "radio": 1, "stream": 1, "txpwr": 20, "cpu": 240 },
+      "sweep": null,
+      "step_s": 15,
+      "signal": "none",
+      "metrics": ["rssi_avg", "loss_pct"],
+      "manual": ["mA_peak", "V_sag", "V", "notes"]
+    },
+    {
+      "id": "p04-stream-duty",
+      "stage": 1,
+      "title": "זרם שידור: stream כבוי מול דולק, LED",
+      "why": "מפריד בין עלות הרדיו במצב חיבור בלבד לבין עלות השידור הרציף, ומודד כמה ה-LED מוסיף.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, מד זרם בטור ב-BAT+, USB של המשדר מנותק.",
+        "דונגל ב-USB במחשב, 3 מ' מהמשדר, קו ראייה, שניהם בגובה ~1 מ'.",
+        "צעד 0 = מחובר בלי אודיו, צעד 1 = שידור רציף. אחרי הריצה הפעל led 1 מהמסך 'חי' ורשום את ההפרש בהערות."
+      ],
+      "params": { "link": "espnow", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 14, "cpu": 240, "led": 0 },
+      "sweep": { "key": "stream", "values": [0, 1] },
+      "step_s": 20,
+      "signal": "tone1k",
+      "metrics": ["kbps", "loss_pct", "rssi_avg"],
+      "manual": ["mA_avg", "mA_peak", "V", "notes"]
+    },
+    {
+      "id": "p05-sleep-currents",
+      "stage": 1,
+      "title": "זרמי שינה: light מול deep",
+      "why": "מה הלוח צורך בהמתנה. קובע זמן המתנה על סוללה ואם שינה בין שידורים בכלל משתלמת.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, מולטימטר בטווח µA בטור ב-BAT+.",
+        "בטווח µA יש מפל מתח על המד: חבר מתג/גשר במקביל למד, סגור אותו בהתעוררות ופתח רק בזמן השינה, אחרת הלוח עלול להיתקע בהתעוררות.",
+        "השינה חד-פעמית: הלוח ישן 10 ש', מתעורר וחוזר לעבוד. קרא את הערך היציב באמצע חלון השינה.",
+        "USB של המשדר מנותק בזמן המדידה."
+      ],
+      "params": { "link": "espnow", "stream": 1, "led": 0, "cpu": 240 },
+      "sweep": { "key": "sleep", "values": ["light:10", "deep:10"] },
+      "step_s": 25,
+      "signal": "none",
+      "metrics": ["dropout_max_ms"],
+      "manual": ["uA_sleep", "mA_peak", "V", "notes"]
+    },
+    {
+      "id": "p06-bat-vs-usb-path",
+      "stage": 1,
+      "title": "מסלול הזנה: BAT מול USB 5 V",
+      "why": "המווסת והמטען מתנהגים אחרת בכל מסלול. מראה כמה הספק הולך לאיבוד ואם מסלול ה-USB מוסיף רעש לאודיו.",
+      "setup": [
+        "צעד V=3.9: ספק 3.90 V על BAT+/BAT-, מד זרם בטור ב-BAT+, USB מנותק.",
+        "צעד V=5.0: נתק את BAT, הזן דרך USB-C ממד USB (USB meter) או מספק 5.00 V עם מד בטור.",
+        "שני הצעדים באותו קישור ואותו מרחק (דונגל 3 מ'), אותו רמקול 30 ס\"מ.",
+        "השווה גם את floor_dbfs: רעש מהממיר/המטען מופיע ברצפת הרעש."
+      ],
+      "params": { "link": "espnow", "rate": 16000, "codec": "pcm16", "frame_ms": 20, "txpwr": 14, "src": "mic", "gain": 12 },
+      "sweep": null,
+      "manual_sweep": { "field": "V", "values": [3.9, 5.0] },
+      "step_s": 20,
+      "signal": "tone1k",
+      "metrics": ["floor_dbfs", "snr_db", "level_dbfs", "loss_pct"],
+      "manual": ["mA_avg", "V", "notes"]
+    },
+    {
+      "id": "m01-self-noise",
+      "stage": 2,
+      "title": "רעש עצמי של המיקרופון",
+      "why": "רצפת הרעש של המיקרופון בחדר שקט: הגבול התחתון לכל SNR שנמדוד בהמשך.",
+      "setup": [
+        "משדר ב-USB (link usb) כדי לנטרל את הרדיו. חדר שקט, מזגן ומאוורר כבויים.",
+        "הלוח שוכב על ספוג/מגבת (לא על השולחן) כדי לא לקלוט רעידות, חור המיקרופון למעלה.",
+        "רמקולי המחשב מושתקים. אל תדבר בזמן ההקלטה."
+      ],
+      "params": { "link": "usb", "src": "mic", "rate": 16000, "codec": "pcm16", "frame_ms": 20, "gain": 12, "radio": 0 },
+      "sweep": null,
+      "step_s": 15,
+      "signal": "silence",
+      "metrics": ["floor_dbfs", "level_dbfs", "peak_dbfs", "dc"],
+      "manual": ["notes"]
+    },
+    {
+      "id": "m02-gain-clipping",
+      "stage": 2,
+      "title": "הגבר דיגיטלי, רוויה ו-DC",
+      "why": "מוצא את ההגבר שבו הטון ברור והרעש לא עולה יחד איתו, ואיפה מתחילה רוויה. מראה גם אם יש היסט DC שמתנפח עם ההגבר.",
+      "setup": [
+        "link usb. רמקול המחשב 30 ס\"מ מול חור המיקרופון, על אותו ציר, באותו גובה.",
+        "עוצמת המערכת קבועה לאורך כל הצעדים (רשום אותה בהערות של צעד 0).",
+        "אל תזיז את הלוח או את הרמקול בין הצעדים."
+      ],
+      "params": { "link": "usb", "src": "mic", "rate": 16000, "codec": "pcm16", "frame_ms": 20, "radio": 0 },
+      "sweep": { "key": "gain", "values": [0, 6, 12, 18, 24, 30] },
+      "step_s": 8,
+      "signal": "tone1k",
+      "metrics": ["level_dbfs", "peak_dbfs", "clip", "snr_db", "thd_pct", "floor_dbfs", "dc"],
+      "manual": ["rating", "notes"]
+    },
+    {
+      "id": "m03-max-level",
+      "stage": 2,
+      "title": "רמה מקסימלית לפני עיוות (max SPL)",
+      "why": "כמה חזק אפשר לדבר/לנגן קרוב למיקרופון עד שהוא מתעוות, בהגבר 0.",
+      "setup": [
+        "link usb, gain 0. רמקול המחשב בעוצמה גבוהה קבועה.",
+        "בכל צעד קרב את הרמקול לחור המיקרופון למרחק שבטבלה (מטרים: 0.5, 0.2, 0.1, 0.05).",
+        "אם יש מד SPL (או אפליקציה בטלפון) ליד המיקרופון, רשום dB SPL בהערות.",
+        "הקפד שהרמקול עצמו לא מתעוות: אם THD גבוה גם ב-0.5 מ', הנמך את המערכת והתחל מחדש."
+      ],
+      "params": { "link": "usb", "src": "mic", "rate": 16000, "codec": "pcm16", "gain": 0, "radio": 0 },
+      "sweep": null,
+      "manual_sweep": { "field": "distance_m", "values": [0.5, 0.2, 0.1, 0.05] },
+      "step_s": 6,
+      "signal": "tone1k",
+      "metrics": ["level_dbfs", "peak_dbfs", "clip", "thd_pct"],
+      "manual": ["distance_m", "notes"]
+    },
+    {
+      "id": "m04-freq-response",
+      "stage": 2,
+      "title": "תגובת תדר (סוויפ 100 Hz עד 8 kHz)",
+      "why": "איך המיקרופון והמסנן הדיגיטלי מעצבים את הצליל. נמדד מול אותו רמקול, אז זה השוואתי בין לוחות והגדרות, לא אבסולוטי.",
+      "setup": [
+        "link usb, rate 44100 כדי שהמסנן של הקצב לא יחתוך.",
+        "רמקול 30 ס\"מ על הציר של חור המיקרופון, עוצמה בינונית (level בסביבות -20 dBFS בטון).",
+        "אותו רמקול ואותו מיקום לכל לוח שמשווים. רשום את דגם הרמקול בהערות."
+      ],
+      "params": { "link": "usb", "src": "mic", "rate": 44100, "codec": "pcm16", "gain": 12, "radio": 0 },
+      "sweep": null,
+      "step_s": 8,
+      "signal": "sweep",
+      "metrics": ["fr", "level_dbfs", "floor_dbfs"],
+      "manual": ["notes"]
+    },
+    {
+      "id": "m05-mic-orientation",
+      "stage": 2,
+      "title": "כיוון המיקרופון מול המקור",
+      "why": "המיקרופון הוא חור קטן בצד אחד של הלוח. כמה רמה וגוון אובדים כשהוא פונה הצידה או אחורה (מצב אמיתי בכיס/על הגוף).",
+      "setup": [
+        "link usb, רמקול 50 ס\"מ, עוצמה קבועה.",
+        "סובב את הלוח במקום (לא את הרמקול) לפי הצעד: 0° = חור המיקרופון מול הרמקול, 90° = צד, 180° = גב הלוח מול הרמקול.",
+        "רשום את הזווית בעמודת הערות."
+      ],
+      "params": { "link": "usb", "src": "mic", "rate": 16000, "codec": "pcm16", "gain": 12, "radio": 0 },
+      "sweep": null,
+      "manual_sweep": { "field": "notes", "values": ["0°", "90°", "180°"] },
+      "step_s": 8,
+      "signal": "sweep",
+      "metrics": ["level_dbfs", "fr", "snr_db"],
+      "manual": ["notes"]
+    },
+    {
+      "id": "m06-speech-1m",
+      "stage": 2,
+      "title": "דיבור ממטר: האזנה",
+      "why": "המספרים לא מספרים הכול: ציון האזנה לדיבור אמיתי במרחק שימוש רגיל.",
+      "setup": [
+        "link usb. דבר ממרחק 1 מ' מהמיקרופון, בקול רגיל, משפט קבוע (למשל קריאת מספרים 1 עד 20).",
+        "אחרי הריצה האזן בהקלטה ב-🎧 ותן ציון 1-5 (5 = כמו לשמוע בחדר).",
+        "חזור עם gain אחר מהמסך 'חי' אם צריך, כל ריצה נשמרת בנפרד."
+      ],
+      "params": { "link": "usb", "src": "mic", "rate": 16000, "codec": "pcm16", "gain": 12, "radio": 0 },
+      "sweep": null,
+      "step_s": 15,
+      "signal": "speech",
+      "metrics": ["level_dbfs", "peak_dbfs", "floor_dbfs", "clip"],
+      "manual": ["distance_m", "rating", "notes"]
+    },
+    {
+      "id": "m07-radio-noise-txpwr",
+      "stage": 2,
+      "title": "רעש רדיו שנכנס למיקרופון (txpwr)",
+      "why": "פרצי השידור יכולים להיכנס למיקרופון ולמתח כזמזום. בודק אם רצפת הרעש עולה עם הספק השידור.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, USB של המשדר מנותק (כדי שלא יהיה מסלול רעש דרך ה-USB).",
+        "דונגל 3 מ', קו ראייה. חדר שקט, רמקולים מושתקים, לוח על ספוג.",
+        "האזן להקלטות: זמזום בקצב המסגרות (50 Hz ב-frame 20 ms) מעיד על צימוד מהרדיו."
+      ],
+      "params": { "link": "espnow", "src": "mic", "rate": 16000, "codec": "pcm16", "frame_ms": 20, "gain": 24 },
+      "sweep": { "key": "txpwr", "values": [2, 8, 14, 20] },
+      "step_s": 10,
+      "signal": "silence",
+      "metrics": ["floor_dbfs", "level_dbfs", "peak_dbfs", "rssi_avg", "loss_pct"],
+      "manual": ["rating", "notes"]
+    },
+    {
+      "id": "m08-radio-onoff-usb",
+      "stage": 2,
+      "title": "רעש מיקרופון: רדיו כבוי מול דולק (דרך USB)",
+      "why": "אותו מסלול USB, רק הרדיו משתנה. מפריד רעש שבא מהרדיו עצמו מרעש של הלוח.",
+      "setup": [
+        "link usb, gain 24, חדר שקט, לוח על ספוג, רמקולים מושתקים.",
+        "צעד radio=0 כיבוי מלא של הרדיו, צעד radio=1 רדיו דולק במצב המתנה.",
+        "אם אפשר, הזן את הלוח מ-USB של מחשב נייד על סוללה כדי לנטרל רעש מטען."
+      ],
+      "params": { "link": "usb", "src": "mic", "rate": 16000, "codec": "pcm16", "gain": 24 },
+      "sweep": { "key": "radio", "values": [0, 1] },
+      "step_s": 10,
+      "signal": "silence",
+      "metrics": ["floor_dbfs", "level_dbfs", "peak_dbfs", "dc"],
+      "manual": ["notes"]
+    },
+    {
+      "id": "m09-digital-floor",
+      "stage": 2,
+      "title": "רצפה דיגיטלית: src=silence ו-src=tone דרך הרדיו",
+      "why": "מקור פנימי בלי אקוסטיקה: מראה מה הקישור והקודק עושים לבד. כל רעש כאן לא בא מהמיקרופון.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, דונגל 3 מ', קו ראייה.",
+        "צעד silence: הרמה המתקבלת צריכה לשקף רק את הקודק. צעד tone: טון פנימי 1 kHz ב-12- dBFS.",
+        "אין צורך ברמקול, החדר לא משנה כאן."
+      ],
+      "params": { "link": "espnow", "rate": 16000, "codec": "pcm16", "frame_ms": 20, "txpwr": 14, "gain": 0 },
+      "sweep": { "key": "src", "values": ["silence", "tone"] },
+      "step_s": 10,
+      "signal": "none",
+      "metrics": ["level_dbfs", "floor_dbfs", "snr_db", "thd_pct", "loss_pct", "dropouts"],
+      "manual": ["notes"]
+    },
+    {
+      "id": "c01-codec-8k",
+      "stage": 3,
+      "title": "מטריצת קודק: 8000 Hz",
+      "why": "בקצב טלפוני, כמה איכות וקצב נתונים כל קודק נותן. חלק 1 של מטריצת קודק×קצב.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, דונגל 3 מ', קו ראייה.",
+        "src tone (טון פנימי) כדי למדוד רק את הקודק והקישור, בלי אקוסטיקה.",
+        "אחרי הריצה האזן לכל צעד ותן ציון."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 8000, "frame_ms": 20, "txpwr": 14 },
+      "sweep": { "key": "codec", "values": ["pcm16", "pcm8", "ulaw", "adpcm"] },
+      "step_s": 10,
+      "signal": "none",
+      "metrics": ["snr_db", "thd_pct", "floor_dbfs", "kbps", "loss_pct", "jitter_ms"],
+      "manual": ["rating", "notes"]
+    },
+    {
+      "id": "c02-codec-16k",
+      "stage": 3,
+      "title": "מטריצת קודק: 16000 Hz",
+      "why": "הקצב המתוכנן לשימוש. חלק 2 של המטריצה.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, דונגל 3 מ', קו ראייה.",
+        "src tone. אחרי הריצה האזן לכל צעד ותן ציון."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 16000, "frame_ms": 20, "txpwr": 14 },
+      "sweep": { "key": "codec", "values": ["pcm16", "pcm8", "ulaw", "adpcm"] },
+      "step_s": 10,
+      "signal": "none",
+      "metrics": ["snr_db", "thd_pct", "floor_dbfs", "kbps", "loss_pct", "jitter_ms"],
+      "manual": ["rating", "mA_avg", "notes"]
+    },
+    {
+      "id": "c03-codec-32k",
+      "stage": 3,
+      "title": "מטריצת קודק: 32000 Hz",
+      "why": "קצב גבוה: pcm16 כאן = 512 kbps, מתקרב לגבול של ESP-NOW. חלק 3 של המטריצה.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, דונגל 3 מ', קו ראייה.",
+        "src tone. שים לב ל-loss_pct ול-kbps: זה המקום שבו הקישור מתחיל להיחנק."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 32000, "frame_ms": 20, "txpwr": 14 },
+      "sweep": { "key": "codec", "values": ["pcm16", "pcm8", "ulaw", "adpcm"] },
+      "step_s": 10,
+      "signal": "none",
+      "metrics": ["snr_db", "thd_pct", "floor_dbfs", "kbps", "loss_pct", "jitter_ms", "dropouts"],
+      "manual": ["rating", "notes"]
+    },
+    {
+      "id": "c04-codec-speech",
+      "stage": 3,
+      "title": "קודקים על דיבור אמיתי",
+      "why": "טון פנימי לא חושף את כל הארטיפקטים (למשל ADPCM על עיצורים). כאן משווים באוזן.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, דונגל 3 מ'. דבר 1 מ' מהמשדר, אותו משפט בכל צעד.",
+        "האזן לכל צעד ב-🎧 ותן ציון 1-5."
+      ],
+      "params": { "link": "espnow", "src": "mic", "rate": 16000, "frame_ms": 20, "txpwr": 14, "gain": 12 },
+      "sweep": { "key": "codec", "values": ["pcm16", "pcm8", "ulaw", "adpcm"] },
+      "step_s": 12,
+      "signal": "speech",
+      "metrics": ["level_dbfs", "floor_dbfs", "kbps", "loss_pct"],
+      "manual": ["rating", "notes"]
+    },
+    {
+      "id": "c05-rate-pcm16",
+      "stage": 3,
+      "title": "קצב דגימה עם pcm16: רוחב פס מול עומס",
+      "why": "כמה רוחב פס מרוויחים בכל קצב, וכמה זה עולה בקצב נתונים ובאובדן. 44100 pcm16 = 706 kbps.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, דונגל 3 מ', קו ראייה.",
+        "רמקול 30 ס\"מ מהמיקרופון לסוויפ, עוצמה קבועה."
+      ],
+      "params": { "link": "espnow", "src": "mic", "codec": "pcm16", "frame_ms": 20, "txpwr": 14, "gain": 12 },
+      "sweep": { "key": "rate", "values": [8000, 16000, 22050, 32000, 44100] },
+      "step_s": 10,
+      "signal": "sweep",
+      "metrics": ["fr", "kbps", "loss_pct", "dropouts", "jitter_ms"],
+      "manual": ["mA_avg", "rating", "notes"]
+    },
+    {
+      "id": "c06-frame-ms",
+      "stage": 3,
+      "title": "גודל מסגרת: אובדן, ריצוד והשהיה",
+      "why": "מסגרת קצרה = השהיה קטנה אבל יותר חבילות ותקורה. מסגרת ארוכה = כל אובדן מוחק יותר אודיו.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, דונגל 5 מ', קו ראייה.",
+        "רמקול המחשב 30 ס\"מ מהמיקרופון, אות קליקים (1 לשנייה) למדידת השהיה.",
+        "המחשב משמיע ומקליט בעצמו: אל תזיז שום דבר בזמן הריצה."
+      ],
+      "params": { "link": "espnow", "src": "mic", "rate": 16000, "codec": "adpcm", "txpwr": 14, "gain": 12 },
+      "sweep": { "key": "frame_ms", "values": [10, 20, 40, 60] },
+      "step_s": 15,
+      "signal": "clicks",
+      "metrics": ["latency_ms", "loss_pct", "dropouts", "dropout_max_ms", "jitter_ms", "kbps"],
+      "manual": ["mA_avg", "notes"]
+    },
+    {
+      "id": "c07-cpu-mhz-stream",
+      "stage": 3,
+      "title": "תדר CPU בזמן שידור",
+      "why": "האם 80 MHz מספיק לקידוד ולרדיו בלי אובדן, וכמה זה חוסך בזרם בשידור אמיתי.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, מד זרם בטור ב-BAT+, USB מנותק.",
+        "דונגל 3 מ', קו ראייה. ADPCM הוא הקודק הכבד ביותר למעבד, לכן נבחר כאן."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 14 },
+      "sweep": { "key": "cpu", "values": [80, 160, 240] },
+      "step_s": 15,
+      "signal": "none",
+      "metrics": ["loss_pct", "dropouts", "jitter_ms", "snr_db", "temp_c", "heap"],
+      "manual": ["mA_avg", "mA_peak", "notes"]
+    },
+    {
+      "id": "r01-link-compare",
+      "stage": 4,
+      "title": "השוואת קישור: ESP-NOW / UDP / TCP / BLE",
+      "why": "אותו אודיו (ADPCM 16k, 64 kbps) על כל ארבעת הקישורים: אובדן, ריצוד, השהיה וזרם זה לצד זה.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, מד זרם בטור ב-BAT+, USB של המשדר מנותק.",
+        "דונגל 3 מ', קו ראייה, גובה ~1 מ'. אותו מקום לכל הצעדים.",
+        "מעבר קישור לוקח עד כמה שניות: ה-settle של 2 ש' לפני ההקלטה אמור להספיק, ואם לא, הצעד יראה dropouts בהתחלה."
+      ],
+      "params": { "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 14, "ch": 6, "ble_phy": "2m", "wifi_ps": "none" },
+      "sweep": { "key": "link", "values": ["espnow", "udp", "tcp", "ble"] },
+      "step_s": 20,
+      "signal": "none",
+      "metrics": ["loss_pct", "dropouts", "dropout_max_ms", "jitter_ms", "kbps", "rtt_ms", "rssi_avg"],
+      "manual": ["mA_avg", "mA_peak", "notes"]
+    },
+    {
+      "id": "r02-link-pcm16-load",
+      "stage": 4,
+      "title": "קישורים תחת עומס: pcm16 16k (256 kbps)",
+      "why": "פי 4 נתונים מ-r01. מראה איזה קישור נשבר ראשון כשמגדילים את קצב הנתונים.",
+      "setup": [
+        "כמו r01: ספק 3.90 V, מד זרם ב-BAT+, דונגל 3 מ' קו ראייה."
+      ],
+      "params": { "src": "tone", "rate": 16000, "codec": "pcm16", "frame_ms": 20, "txpwr": 14, "ch": 6, "ble_phy": "2m", "wifi_ps": "none" },
+      "sweep": { "key": "link", "values": ["espnow", "udp", "tcp", "ble"] },
+      "step_s": 20,
+      "signal": "none",
+      "metrics": ["loss_pct", "dropouts", "dropout_max_ms", "jitter_ms", "kbps", "rtt_ms"],
+      "manual": ["mA_avg", "notes"]
+    },
+    {
+      "id": "r03-ble-phy",
+      "stage": 4,
+      "title": "BLE: PHY 1M מול 2M",
+      "why": "2M שולח מהר יותר (פחות זמן אוויר, פחות זרם) אבל רגיש יותר למרחק. 1M חסין יותר.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, מד זרם ב-BAT+. דונגל 5 מ', קו ראייה.",
+        "חזור על הבדיקה גם ב-10 מ' (שנה מרחק והרץ שוב, רשום distance_m)."
+      ],
+      "params": { "link": "ble", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 14 },
+      "sweep": { "key": "ble_phy", "values": ["1m", "2m"] },
+      "step_s": 20,
+      "signal": "none",
+      "metrics": ["loss_pct", "dropouts", "jitter_ms", "kbps", "rssi_avg", "rssi_min"],
+      "manual": ["mA_avg", "distance_m", "notes"]
+    },
+    {
+      "id": "r04-wifi-powersave",
+      "stage": 4,
+      "title": "WiFi power-save: none / min / max",
+      "why": "Power-save חוסך זרם אבל מעכב חבילות עד ה-beacon הבא. בודק כמה חוסכים ומה זה עושה לריצוד ולאובדן בשידור רציף.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, מד זרם בטור ב-BAT+ (ממוצע 10 ש' לפחות, הזרם קופצני).",
+        "דונגל 3 מ', קו ראייה. UDP כי TCP מסתיר אובדן בשליחות חוזרות."
+      ],
+      "params": { "link": "udp", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 14, "ch": 6 },
+      "sweep": { "key": "wifi_ps", "values": ["none", "min", "max"] },
+      "step_s": 20,
+      "signal": "none",
+      "metrics": ["loss_pct", "jitter_ms", "dropouts", "dropout_max_ms", "rtt_ms", "kbps"],
+      "manual": ["mA_avg", "mA_peak", "notes"]
+    },
+    {
+      "id": "r05-channel",
+      "stage": 4,
+      "title": "ערוץ: 1 / 6 / 11",
+      "why": "רשתות WiFi של שכנים יושבות בערוצים מסוימים. ההבדל בין ערוצים בסביבה הזו מראה כמה העומס פוגע.",
+      "setup": [
+        "לפני הריצה: סרוק רשתות בטלפון (אפליקציית WiFi analyzer) ורשום בהערות כמה רשתות יש בכל ערוץ.",
+        "ספק 3.90 V על BAT+/BAT-, דונגל 5 מ', קו ראייה."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 14 },
+      "sweep": { "key": "ch", "values": [1, 6, 11] },
+      "step_s": 20,
+      "signal": "none",
+      "metrics": ["loss_pct", "dropouts", "jitter_ms", "rssi_avg", "rtt_ms"],
+      "manual": ["notes"]
+    },
+    {
+      "id": "r06-congestion",
+      "stage": 4,
+      "title": "עומס בערוץ: שקט מול הזרמת וידאו",
+      "why": "מה קורה לאודיו כשמכשיר אחר באותו ערוץ מעמיס את האוויר (מצב אמיתי בבית/משרד).",
+      "setup": [
+        "ESP-NOW בערוץ 6. דונגל 5 מ', קו ראייה, ספק 3.90 V על BAT.",
+        "צעד 'שקט': בלי עומס מכוון. צעד 'עומס': טלפון מחובר לראוטר בערוץ 6 (או hotspot בערוץ 6) מזרים וידאו 4K, 1 מ' מהדונגל.",
+        "אם הראוטר לא בערוץ 6, שנה את ch בבדיקה לערוץ שלו מהמסך 'חי' והרץ שוב."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 14, "ch": 6 },
+      "sweep": null,
+      "manual_sweep": { "field": "notes", "values": ["שקט", "עומס וידאו"] },
+      "step_s": 30,
+      "signal": "none",
+      "metrics": ["loss_pct", "dropouts", "dropout_max_ms", "jitter_ms", "rtt_ms"],
+      "manual": ["notes"]
+    },
+    {
+      "id": "r07-latency-clicks",
+      "stage": 4,
+      "title": "השהיה מקצה לקצה (קליקים)",
+      "why": "המחשב משמיע קליק ומודד מתי הוא חוזר דרך מיקרופון→רדיו→דונגל. זה הזמן שהמשתמש ירגיש.",
+      "setup": [
+        "רמקול המחשב 20 ס\"מ מהמיקרופון, עוצמה כך שהקליק ברור (peak מעל -20 dBFS).",
+        "ספק 3.90 V על BAT+/BAT-, דונגל 3 מ', קו ראייה.",
+        "ההשהיה כוללת גם את הבאפר של כרטיס הקול במחשב: אותו מחשב לכל ההשוואות. לבסיס בלי רדיו הרץ פעם אחת עם link usb מהמסך 'חי' ושמור צילום מצב."
+      ],
+      "params": { "src": "mic", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 14, "gain": 12, "ble_phy": "2m", "wifi_ps": "none" },
+      "sweep": { "key": "link", "values": ["espnow", "udp", "tcp", "ble"] },
+      "step_s": 15,
+      "signal": "clicks",
+      "metrics": ["latency_ms", "rtt_ms", "jitter_ms", "loss_pct"],
+      "manual": ["notes"]
+    },
+    {
+      "id": "r08-reconnect",
+      "stage": 4,
+      "title": "זמן חיבור מחדש",
+      "why": "כמה זמן האודיו נעלם כשהמשדר נכבה ונדלק (סוללה רופפת, איפוס). הפסקה הארוכה בצעד = זמן החיבור מחדש.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, דונגל 3 מ'.",
+        "5 ש' אחרי תחילת ההקלטה: כבה את יציאת הספק לשנייה אחת והדלק. אל תגע בדונגל.",
+        "dropout_max_ms = משך ההפסקה. רשום בהערות אם היה צורך ביותר מניסיון אחד."
+      ],
+      "params": { "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 14, "ble_phy": "2m", "wifi_ps": "none" },
+      "sweep": { "key": "link", "values": ["espnow", "udp", "tcp", "ble"] },
+      "step_s": 30,
+      "signal": "none",
+      "metrics": ["dropout_max_ms", "dropouts", "loss_pct"],
+      "manual": ["notes"]
+    },
+    {
+      "id": "r09-txpwr-current",
+      "stage": 4,
+      "title": "הספק שידור מול זרם (3 מ')",
+      "why": "כמה כל dBm עולה בזרם, ומאיזה הספק אין יותר רווח ב-RSSI ובאובדן במרחק קצר.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, מד זרם בטור ב-BAT+ (ממוצע + Peak), USB מנותק.",
+        "דונגל 3 מ', קו ראייה, אנטנה חיצונית מחוברת."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "ch": 6 },
+      "sweep": { "key": "txpwr", "values": [2, 5, 8, 11, 14, 17, 20] },
+      "step_s": 15,
+      "signal": "none",
+      "metrics": ["rssi_avg", "rssi_min", "loss_pct", "jitter_ms"],
+      "manual": ["mA_avg", "mA_peak", "notes"]
+    },
+    {
+      "id": "a01-range-espnow",
+      "stage": 5,
+      "title": "טווח קו ראייה: ESP-NOW",
+      "why": "המטרה של המוצר: 10-15 מ'. מודד RSSI ואובדן בכל מרחק עד 20 מ'.",
+      "setup": [
+        "מסדרון או חוץ, קו ראייה. משדר על סוללה או ספק נייד 3.90 V על BAT+/BAT-.",
+        "דונגל ומשדר בגובה 1 מ' (חצובה/כיסא), אנטנות באותה אוריינטציה (שתיהן אנכיות).",
+        "מדוד מרחק בסרט מדידה. בכל צעד: העבר את המשדר, המתן 5 ש', ואז הרץ (או הרץ שוב לכל מרחק).",
+        "האזן לכל צעד ותן ציון."
+      ],
+      "params": { "link": "espnow", "src": "mic", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 20, "ch": 6, "gain": 12 },
+      "sweep": null,
+      "manual_sweep": { "field": "distance_m", "values": [1, 5, 10, 15, 20] },
+      "step_s": 20,
+      "signal": "speech",
+      "metrics": ["rssi_avg", "rssi_min", "loss_pct", "dropouts", "dropout_max_ms", "jitter_ms"],
+      "manual": ["distance_m", "rating", "notes"]
+    },
+    {
+      "id": "a02-range-udp",
+      "stage": 5,
+      "title": "טווח קו ראייה: WiFi UDP",
+      "why": "אותו מסלול כמו a01 עם WiFi UDP, להשוואה ישירה.",
+      "setup": [
+        "בדיוק אותו מסלול, גובה ואוריינטציה כמו a01.",
+        "משדר על סוללה/ספק נייד 3.90 V על BAT."
+      ],
+      "params": { "link": "udp", "src": "mic", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 20, "ch": 6, "wifi_ps": "none", "gain": 12 },
+      "sweep": null,
+      "manual_sweep": { "field": "distance_m", "values": [1, 5, 10, 15, 20] },
+      "step_s": 20,
+      "signal": "speech",
+      "metrics": ["rssi_avg", "rssi_min", "loss_pct", "dropouts", "dropout_max_ms", "jitter_ms", "rtt_ms"],
+      "manual": ["distance_m", "rating", "notes"]
+    },
+    {
+      "id": "a03-range-ble",
+      "stage": 5,
+      "title": "טווח קו ראייה: BLE 2M",
+      "why": "BLE חוסך זרם, השאלה אם הוא מחזיק 10-15 מ' ב-64 kbps.",
+      "setup": [
+        "אותו מסלול כמו a01. אם האובדן עולה ב-15 מ', הרץ שוב עם ble_phy 1m מהמסך 'חי' ושמור צילום מצב."
+      ],
+      "params": { "link": "ble", "src": "mic", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 20, "ble_phy": "2m", "gain": 12 },
+      "sweep": null,
+      "manual_sweep": { "field": "distance_m", "values": [1, 5, 10, 15, 20] },
+      "step_s": 20,
+      "signal": "speech",
+      "metrics": ["rssi_avg", "rssi_min", "loss_pct", "dropouts", "dropout_max_ms", "jitter_ms"],
+      "manual": ["distance_m", "rating", "notes"]
+    },
+    {
+      "id": "a04-txpwr-10m",
+      "stage": 5,
+      "title": "הספק שידור ב-10 מ'",
+      "why": "המינימום שמחזיק את הקישור ב-10 מ' = חיסכון בזרם בלי לאבד אודיו.",
+      "setup": [
+        "משדר 10 מ' מהדונגל, קו ראייה, גובה 1 מ'.",
+        "ספק 3.90 V על BAT+/BAT- עם מד זרם בטור (כבל ארוך לספק, או סוללה + מד זרם נייד)."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "ch": 6 },
+      "sweep": { "key": "txpwr", "values": [20, 17, 14, 11, 8, 5, 2] },
+      "step_s": 20,
+      "signal": "none",
+      "metrics": ["rssi_avg", "rssi_min", "loss_pct", "dropouts", "jitter_ms"],
+      "manual": ["mA_avg", "distance_m", "notes"]
+    },
+    {
+      "id": "a05-antenna-onoff",
+      "stage": 5,
+      "title": "אנטנה חיצונית: מחוברת מול מנותקת (הספק נמוך, קצר)",
+      "why": "כמה dB האנטנה החיצונית נותנת. רק בהספק 2 dBm ולזמן קצר: שידור חזק בלי אנטנה מחזיר הספק לשבב.",
+      "setup": [
+        "txpwr 2 בלבד. אל תעלה הספק כשהאנטנה מנותקת.",
+        "דונגל 1 מ', קו ראייה. ספק 3.90 V על BAT.",
+        "צעד 1 עם אנטנה. לפני צעד 2: נתק את המשדר מהמתח, נתק את מחבר ה-U.FL בעדינות (משיכה ישרה למעלה), חבר מתח והרץ.",
+        "אחרי הבדיקה החזר את האנטנה לפני כל בדיקה אחרת."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 2, "ch": 6 },
+      "sweep": null,
+      "manual_sweep": { "field": "notes", "values": ["עם אנטנה", "בלי אנטנה"] },
+      "step_s": 8,
+      "signal": "none",
+      "metrics": ["rssi_avg", "rssi_min", "loss_pct"],
+      "manual": ["distance_m", "notes"]
+    },
+    {
+      "id": "a06-antenna-orientation",
+      "stage": 5,
+      "title": "כיוון האנטנה של המשדר",
+      "why": "אנטנה שטוחה קורנת לא שווה לכל הכיוונים. מוצא את הכיוון הגרוע, כי זה מה שיקרה בשימוש.",
+      "setup": [
+        "משדר 10 מ' מהדונגל, קו ראייה, גובה 1 מ'. הדונגל לא זז.",
+        "סובב רק את המשדר לפי הצעד: 0° = פני האנטנה לדונגל, 90°, 180°, שוכב אופקי.",
+        "רשום את הכיוון בעמודת הערות."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 8, "ch": 6 },
+      "sweep": null,
+      "manual_sweep": { "field": "notes", "values": ["0°", "90°", "180°", "שוכב"] },
+      "step_s": 15,
+      "signal": "none",
+      "metrics": ["rssi_avg", "rssi_min", "loss_pct", "dropouts"],
+      "manual": ["distance_m", "notes"]
+    },
+    {
+      "id": "a07-body-blocking",
+      "stage": 5,
+      "title": "חסימת גוף",
+      "why": "גוף אדם בולע 2.4 GHz. המשדר יהיה על אדם, אז זה המצב האמיתי.",
+      "setup": [
+        "משדר 10 מ' מהדונגל, txpwr 8.",
+        "צעדים: חופשי ביד מורמת / יד סוגרת על הלוח / בכיס חולצה מול הדונגל / בכיס חולצה וגב לדונגל.",
+        "משדר על סוללה קטנה או ספק נייד, בלי כבלים שעוברים ליד הגוף."
+      ],
+      "params": { "link": "espnow", "src": "mic", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 8, "ch": 6, "gain": 12 },
+      "sweep": null,
+      "manual_sweep": { "field": "obstacle", "values": ["חופשי", "יד סוגרת", "כיס מול", "כיס גב לדונגל"] },
+      "step_s": 20,
+      "signal": "speech",
+      "metrics": ["rssi_avg", "rssi_min", "loss_pct", "dropouts", "dropout_max_ms"],
+      "manual": ["obstacle", "distance_m", "rating", "notes"]
+    },
+    {
+      "id": "a08-walls",
+      "stage": 5,
+      "title": "קירות ומכשולים",
+      "why": "כמה כל סוג קיר מוריד, כדי לדעת אם 10-15 מ' מחזיק גם בין חדרים.",
+      "setup": [
+        "משדר במרחק קבוע (רשום), txpwr 20, אותה אוריינטציה בכל הצעדים.",
+        "צעדים: קו ראייה / דלת עץ סגורה / קיר גבס / קיר בלוקים / 2 קירות. רשום את המרחק בכל צעד.",
+        "אם האובדן מגיע ל-100%, רשום ועבור לצעד הבא."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 20, "ch": 6 },
+      "sweep": null,
+      "manual_sweep": { "field": "obstacle", "values": ["קו ראייה", "דלת עץ", "קיר גבס", "קיר בלוקים", "2 קירות"] },
+      "step_s": 20,
+      "signal": "none",
+      "metrics": ["rssi_avg", "rssi_min", "loss_pct", "dropouts", "dropout_max_ms"],
+      "manual": ["obstacle", "distance_m", "notes"]
+    },
+    {
+      "id": "a09-dongle-placement",
+      "stage": 5,
+      "title": "מיקום הדונגל: בגב המחשב מול כבל מאריך",
+      "why": "מחשב נייד ומחשב שולחני חוסמים ומרעישים 2.4 GHz. כבל USB מאריך מוציא את הדונגל מהצל.",
+      "setup": [
+        "משדר 10 מ', txpwr 8, לא זז.",
+        "צעד 1: דונגל ישירות ביציאת USB של המחשב. צעד 2: דונגל על כבל מאריך 1 מ', מוגבה, אנטנה אנכית."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 8, "ch": 6 },
+      "sweep": null,
+      "manual_sweep": { "field": "notes", "values": ["USB ישיר", "כבל מאריך 1 מ'"] },
+      "step_s": 20,
+      "signal": "none",
+      "metrics": ["rssi_avg", "rssi_min", "loss_pct", "dropouts"],
+      "manual": ["notes"]
+    },
+    {
+      "id": "b01-brownout-sweep",
+      "stage": 6,
+      "title": "מתח סוללה יורד: 4.2 עד 2.8 V",
+      "why": "איפה האודיו והקישור מתחילים להיפגע ואיפה הלוח מתאפס. קובע מתח ניתוק ונפח סוללה שימושי.",
+      "setup": [
+        "ספק מעבדה על BAT+/BAT-, מד זרם בטור, USB של המשדר מנותק. דונגל 3 מ'.",
+        "בכל צעד כוון את הספק לערך שבטבלה, מדוד על הפדים, המתן 5 ש' והרץ.",
+        "ירידה בלבד, בצעדים. אם הלוח התאפס, רשום את המתח והעלה ל-3.9 V לפני כל דבר אחר."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 20, "cpu": 240 },
+      "sweep": null,
+      "manual_sweep": { "field": "V", "values": [4.2, 3.9, 3.7, 3.5, 3.4, 3.3, 3.2, 3.1, 3.0, 2.9, 2.8] },
+      "step_s": 15,
+      "signal": "none",
+      "metrics": ["loss_pct", "dropouts", "snr_db", "thd_pct", "temp_c", "rssi_avg"],
+      "manual": ["V", "mA_avg", "notes"]
+    },
+    {
+      "id": "b02-lipo-sag",
+      "stage": 6,
+      "title": "סוללת LiPo קטנה: שקיעת מתח בפרצי שידור",
+      "why": "לסוללה קטנה יש התנגדות פנימית. פרצי שידור מורידים את המתח לרגע, וזה יכול לאתחל את הלוח גם כשהסוללה חצי מלאה.",
+      "setup": [
+        "סוללת LiPo קטנה (רשום mAh ודגם בהערות) מחוברת ל-BAT+/BAT-. מתח מנוחה בעמודת V.",
+        "סקופ או מולטימטר במצב Min על הפדים: V_sag = המתח הנמוך ביותר בזמן הצעד.",
+        "מד זרם בטור במצב Peak אם זמין."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "cpu": 240 },
+      "sweep": { "key": "txpwr", "values": [8, 14, 20] },
+      "step_s": 20,
+      "signal": "none",
+      "metrics": ["loss_pct", "dropouts", "dropout_max_ms"],
+      "manual": ["V", "V_sag", "mA_peak", "notes"]
+    },
+    {
+      "id": "b03-charge-current",
+      "stage": 6,
+      "title": "זרם טעינה דרך USB",
+      "why": "כמה מהר הלוח טוען סוללה, ואם הטעינה בזמן שידור מכניסה רעש לאודיו.",
+      "setup": [
+        "סוללת LiPo חלקית (3.6-3.8 V) על BAT+/BAT-, מד זרם בטור בחוט הסוללה. USB מחובר.",
+        "הזרם יוצא שלילי/הפוך במד: רשום את הערך המוחלט ב-mA_avg ואת מתח הסוללה ב-V.",
+        "link usb כדי שהאודיו יגיע דרך אותו כבל: השווה floor_dbfs לבדיקה m01."
+      ],
+      "params": { "link": "usb", "src": "mic", "rate": 16000, "codec": "pcm16", "gain": 12, "radio": 0 },
+      "sweep": null,
+      "step_s": 20,
+      "signal": "silence",
+      "metrics": ["floor_dbfs", "level_dbfs", "temp_c"],
+      "manual": ["mA_avg", "V", "notes"]
+    },
+    {
+      "id": "b04-soak-30min",
+      "stage": 6,
+      "title": "יציבות ארוכה: 30 דקות שידור",
+      "why": "דליפת זיכרון, התחממות ונפילות שמופיעות רק אחרי זמן. heap וטמפרטורה בסוף מול ההתחלה.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT- (או סוללה מלאה, רשום), דונגל 5 מ', קו ראייה.",
+        "רשום את heap ו-temp_c מהשורה העליונה לפני ההתחלה בהערות.",
+        "אל תיגע בשום דבר 30 דקות. ההקלטה גדולה (כ-58 MB ב-pcm16, כאן ADPCM)."
+      ],
+      "params": { "link": "espnow", "src": "tone", "rate": 16000, "codec": "adpcm", "frame_ms": 20, "txpwr": 14, "cpu": 240 },
+      "sweep": null,
+      "step_s": 1800,
+      "signal": "none",
+      "metrics": ["loss_pct", "dropouts", "dropout_max_ms", "jitter_ms", "kbps", "temp_c", "heap", "rssi_min"],
+      "manual": ["mA_avg", "V", "notes"]
+    },
+    {
+      "id": "b05-unit-to-unit",
+      "stage": 6,
+      "title": "יחידה מול יחידה (שני לוחות Sense)",
+      "why": "האם התוצאות שייכות לדגם או ללוח הספציפי. אותה בדיקה בדיוק על כל לוח Sense.",
+      "setup": [
+        "הרץ את הבדיקה פעם אחת לכל לוח Sense (הכינוי של הלוח נשמר עם הריצה). החלף לוח במסך 'לוחות וצריבה'.",
+        "אותו רמקול, 30 ס\"מ, אותה עוצמה, אותו מקום על הספוג. דונגל 3 מ'.",
+        "אם יש כמה דונגלים: ריצה נוספת עם דונגל אחר ואותו משדר, ורשום בהערות."
+      ],
+      "params": { "link": "espnow", "src": "mic", "rate": 16000, "codec": "pcm16", "frame_ms": 20, "txpwr": 14, "gain": 12, "ch": 6 },
+      "sweep": null,
+      "step_s": 10,
+      "signal": "sweep",
+      "metrics": ["fr", "level_dbfs", "floor_dbfs", "snr_db", "dc", "rssi_avg", "temp_c"],
+      "manual": ["mA_avg", "notes"]
+    },
+    {
+      "id": "b06-low-power-profile",
+      "stage": 6,
+      "title": "פרופיל חסכוני מלא ב-10 מ'",
+      "why": "שילוב ההגדרות החסכוניות יחד (80 MHz, ADPCM, מסגרת 60, 8 dBm) מול ברירת המחדל: זרם מול אובדן ואיכות.",
+      "setup": [
+        "ספק 3.90 V על BAT+/BAT-, מד זרם בטור, USB מנותק. משדר 10 מ', קו ראייה.",
+        "צעד אחד בפרופיל הזה; להשוואה הרץ את r09 צעד 20 dBm או p04 עם אותו מרחק.",
+        "דבר 1 מ' מהמשדר והאזן לתוצאה."
+      ],
+      "params": { "link": "espnow", "src": "mic", "rate": 16000, "codec": "adpcm", "frame_ms": 60, "txpwr": 8, "cpu": 80, "gain": 12, "led": 0 },
+      "sweep": null,
+      "step_s": 20,
+      "signal": "speech",
+      "metrics": ["loss_pct", "dropouts", "jitter_ms", "latency_ms", "rssi_avg", "level_dbfs"],
+      "manual": ["mA_avg", "mA_peak", "distance_m", "rating", "notes"]
+    }
+  ]
+}
