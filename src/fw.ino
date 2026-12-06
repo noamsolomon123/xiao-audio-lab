@@ -56,6 +56,8 @@ static float kbps = 0, jitterMs = 0, rttMs = -1;
 static double jSum = 0, jSq = 0; static uint32_t jN = 0, lastArrive = 0;
 static volatile uint32_t lastContact = 0;   // last radio packet from the peer (ms)
 static uint8_t peerMac[6]; static bool peerKnown = false;
+static uint8_t dongleMac[6]; static bool dongleKnown = false;   // TX: dongle STA MAC learned from ESP-NOW beacons
+static const char* espnowRate = "1M";            // ESP-NOW PHY rate actually configured (XSTA espnowRate)
 static char txFw[24] = "";
 RTC_DATA_ATTR static Cfg rtcCfg;                  // survives deep sleep: resume the live (maybe unsaved) config
 RTC_DATA_ATTR static uint32_t rtcMagic = 0;
@@ -194,6 +196,7 @@ static size_t encode(uint8_t codec, const int16_t* s, int n, uint8_t* o, uint8_t
 
 // ---------- radio (filled in by the link sections below) ----------
 static bool radioUp = false;
+static uint8_t curLink = L_USB;                  // link that is actually running (ESP-NOW when link usb + radio 1)
 static void radioSendAudio(const uint8_t* hdr12, const uint8_t* p, size_t n);
 static void radioText(char kind, const char* s, size_t n);
 static void radioMsg(const char* s) { if (role == R_TX && radioUp) radioText('M', s, strlen(s)); }
@@ -216,6 +219,7 @@ static bool micStart(uint32_t rate) {
 
 static void audioTask(void*) {
   float phase = 0; TickType_t wake = xTaskGetTickCount();
+  int32_t decPrev = 0;                            // last 16 kHz sample of the previous frame (8 kHz decimator)
   bool micFailLogged = false;
   for (;;) {
     xSemaphoreTake(cfgLock, portMAX_DELAY); Cfg c = act; xSemaphoreGive(cfgLock);
@@ -226,18 +230,28 @@ static void audioTask(void*) {
     int n = c.rate * c.frameMs / 1000;
     uint32_t t0 = millis();
     if (c.src == S_MIC) {
-      if (!micStart(c.rate)) {
-        if (!micFailLogged) { logMsg("mic start failed (rate %u)", c.rate); micFailLogged = true; }
+      // PDM clock at 8 kHz is below the mic's range: capture at 16 kHz and decimate by 2
+      bool dec2 = c.rate == 8000;
+      uint32_t capRate = dec2 ? 16000 : c.rate;
+      if (!micStart(capRate)) {
+        if (!micFailLogged) { logMsg("mic start failed (rate %u)", capRate); micFailLogged = true; }
         vTaskDelay(pdMS_TO_TICKS(200)); continue;
       }
       micFailLogged = false;
-      size_t got = 0, want = n * 2;
+      size_t got = 0, want = n * 2 * (dec2 ? 2 : 1);
       while (got < want) {
         size_t r = i2s.readBytes((char*)pcm + got, want - got);
         if (!r) break;
         got += r;
       }
       if (got < want) continue;
+      if (dec2) {                                 // [1 2 1]/4 low-pass (null at 8 kHz) then keep every 2nd sample
+        for (int i = 0; i < n; i++) {
+          int32_t a = decPrev, b = pcm[2 * i], d = pcm[2 * i + 1];
+          pcm[i] = (int16_t)((a + 2 * b + d) / 4);
+          decPrev = d;
+        }
+      }
       float g = powf(10.0f, c.gain / 20.0f);
       uint32_t clips = 0;
       for (int i = 0; i < n; i++) {
@@ -272,10 +286,10 @@ static void audioTask(void*) {
 static String statusJson(bool relay) {
   xSemaphoreTake(cfgLock, portMAX_DELAY); Cfg c = cfg, a = act; xSemaphoreGive(cfgLock);
   String j; j.reserve(700);
-  char b[420];
+  char b[480];
   const char* peer = "none";
   bool connected = peerKnown && millis() - lastContact < 3000;
-  if (a.link != L_USB && a.radio) peer = connected ? "connected" : "searching";
+  if (a.radio && (a.link != L_USB || radioUp)) peer = connected ? "connected" : "searching";   // link usb + radio 1: idle ESP-NOW
   char pm[18] = "";
   if (peerKnown) snprintf(pm, sizeof pm, "%02X:%02X:%02X:%02X:%02X:%02X", peerMac[0], peerMac[1], peerMac[2], peerMac[3], peerMac[4], peerMac[5]);
   snprintf(b, sizeof b, "{\"role\":\"%s\",\"fw\":\"%s\",\"mac\":\"%s\",\"link\":\"%s\",\"cfg\":",
@@ -284,11 +298,12 @@ static String statusJson(bool relay) {
   cfgJson(j, c);
   snprintf(b, sizeof b, ",\"rssi\":%d,\"rxPkts\":%lu,\"lostPkts\":%lu,\"kbps\":%.1f,\"jitterMs\":%.2f,\"rttMs\":%.1f,"
            "\"peer\":\"%s\",\"peerMac\":\"%s\",\"cpuMhz\":%lu,\"heap\":%lu,\"tempC\":%.1f,\"upMs\":%lu,\"txFw\":\"%s\","
-           "\"clips\":%lu,\"sendFails\":%lu,\"applied\":%d%s}",
+           "\"clips\":%lu,\"sendFails\":%lu,\"applied\":%d,\"espnowRate\":\"%s\"%s}",
            lastRssi, (unsigned long)rxPkts, (unsigned long)lostPkts, kbps, jitterMs, rttMs, peer, pm,
            (unsigned long)getCpuFrequencyMhz(), (unsigned long)ESP.getFreeHeap(), temperatureRead(), (unsigned long)millis(),
            role == R_TX ? FW_VERSION : txFw, (unsigned long)clipCount, (unsigned long)sendFails,
-           memcmp(&c, &a, sizeof c) == 0 ? 1 : 0, relay ? ",\"relay\":1" : "");
+           memcmp(&c, &a, sizeof c) == 0 ? 1 : 0, radioUp && curLink == L_ESPNOW ? espnowRate : "",
+           relay ? ",\"relay\":1" : "");
   j += b;
   return j;
 }
@@ -301,14 +316,17 @@ static void sendStatus() {
 // ---------- apply ----------
 static void linkStop();
 static void linkStart();
+static void radioTune();
 static void applyNow(bool fromRadio);
 
 static void applyHw(const Cfg& old) {
   if (act.cpu != getCpuFrequencyMhz()) setCpuFrequencyMhz(act.cpu);
   digitalWrite(LED_PIN, act.led ? LOW : HIGH);    // XIAO user LED is active low
-  bool radioChange = old.link != act.link || old.ch != act.ch || old.radio != act.radio ||
-                     old.blePhy != act.blePhy || old.txpwr != act.txpwr || old.wifiPs != act.wifiPs;
-  if (radioChange || !radioUp) { linkStop(); linkStart(); }
+  bool radioChange = old.link != act.link || old.ch != act.ch || old.radio != act.radio || old.blePhy != act.blePhy;
+  if (radioChange || (!radioUp && act.radio)) { linkStop(); linkStart(); return; }
+  if (!radioUp) return;
+  // txpwr / wifi_ps change in place: no link restart, the peer never notices
+  if (old.txpwr != act.txpwr || old.wifiPs != act.wifiPs) radioTune();
 }
 
 static void doSleep(const char* s) {
@@ -329,7 +347,8 @@ static void doSleep(const char* s) {
 
 // ---------- commands ----------
 static bool revertArmed = false, rxFollow = false;
-static uint32_t armedAt = 0, pendingApplyAt = 0;
+static uint32_t armedAt = 0, pendingApplyAt = 0, steadySince = 0;
+static uint32_t revertWin = 10000;                // TX: 20 s when the change switches the link (WiFi join takes long)
 static void radioCtl(const char* line) { radioText('C', line, strlen(line)); }
 
 static void runCmd(char* l, bool fromRadio) {
@@ -362,7 +381,7 @@ static void runCmd(char* l, bool fromRadio) {
     uint8_t r = !strcmp(arg, "rx") ? R_RX : !strcmp(arg, "tx") ? R_TX : 0xFF;
     if (r == 0xFF) { logMsg("role: tx|rx"); return; }
     if (r != role) {
-      linkStop(); role = r; peerKnown = false; txFw[0] = 0; rxPkts = lostPkts = 0; rttMs = -1;
+      linkStop(); role = r; peerKnown = false; dongleKnown = false; txFw[0] = 0; rxPkts = lostPkts = 0; rttMs = -1;
       prefs.begin("xal", false); prefs.putUChar("role", role); prefs.end();
       linkStart();
     }
@@ -390,7 +409,10 @@ static void applyReal(bool fromRadio) {
   xSemaphoreGive(cfgLock);
   applyHw(old);
   if (strcmp(sl, "none")) doSleep(sl);
-  if (fromRadio && role == R_TX) { prevCfg = old; revertArmed = true; armedAt = millis(); }
+  if (fromRadio && role == R_TX) {
+    prevCfg = old; revertArmed = true; armedAt = millis();
+    revertWin = old.link != act.link ? 20000 : 10000;
+  }
 }
 
 static void applyNow(bool fromRadio) {
@@ -403,7 +425,8 @@ static void applyNow(bool fromRadio) {
       snprintf(b, sizeof b, "set ch %d", c.ch); radioCtl(b);
       snprintf(b, sizeof b, "set ble_phy %s", PHYS[c.blePhy]); radioCtl(b);
       radioCtl("apply");
-      prevCfg = a; rxFollow = true;
+      prevCfg = a; rxFollow = true; steadySince = 0;
+      revertWin = (c.link != a.link ? 20000 : 10000) + 2000;   // the TX's window + margin, so the TX reverts first
       pendingApplyAt = millis() + 500; if (!pendingApplyAt) pendingApplyAt = 1;
       logMsg("link change sent to TX, switching in 0.5 s");
       return;
@@ -507,14 +530,17 @@ static void handlePacket(RPkt& p) {
         memcpy(peerMac, p.mac, 6); peerKnown = true; espnowAddPeer(peerMac);
         logMsg("paired with dongle %02X:%02X:%02X:%02X:%02X:%02X", p.mac[0], p.mac[1], p.mac[2], p.mac[3], p.mac[4], p.mac[5]);
       }
-      if (!memcmp(peerMac, p.mac, 6)) { lastContact = millis(); lastRssi = p.rssi; }
+      if (!memcmp(peerMac, p.mac, 6)) {
+        lastContact = millis(); lastRssi = p.rssi;
+        memcpy(dongleMac, p.mac, 6); dongleKnown = true;   // its SoftAP SSID on WiFi links = XAL-<last 4 hex>
+      }
       return;
     }
     lastContact = millis(); if (p.rssi) lastRssi = p.rssi;
     if (k == 'Q' && n >= 5) { uint8_t r[5]; memcpy(r, d, 5); r[0] = 'R'; radioRaw(r, 5, false); }
     else if (k == 'C') {
       char* t; size_t tl;
-      if (textIn(d, n, &t, &tl)) { CmdLine c; c.radio = 1; strlcpy(c.s, t, sizeof c.s); xQueueSend(cmdQ, &c, 0); }
+      if (textIn(d, n, &t, &tl)) { CmdLine c; c.radio = 1; strlcpy(c.s, t, sizeof c.s); xQueueSend(cmdQ, &c, pdMS_TO_TICKS(20)); }
     }
     return;
   }
@@ -527,6 +553,7 @@ static void handlePacket(RPkt& p) {
     if (millis() - lastContact < 3000) return;    // another TX while ours is alive: ignore
     memcpy(peerMac, p.mac, 6); espnowAddPeer(peerMac); haveSeq = false;
   }
+  if (millis() - lastContact > 3000) { haveSeq = false; aActive = false; }   // TX may have rebooted: resync, no fake loss
   lastContact = millis(); if (p.rssi) lastRssi = p.rssi;
   if (k == 'A') audioChunkIn(d, n);
   else if (k == 'R' && n >= 5) { uint32_t t; memcpy(&t, d + 1, 4); rttMs = millis() - t; }
@@ -560,7 +587,7 @@ static void pushPkt(const uint8_t* d, size_t n, int8_t rssi, const uint8_t* mac)
 static SemaphoreHandle_t linkMx;                  // held by linkTask per poll and by linkStart/linkStop
 static const uint8_t BCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 static const char* WIFI_PASS = "xiaoaudiolab";
-static uint8_t curLink = L_USB;                  // link that is actually running
+
 
 // ESP-NOW
 static void espnowRecv(const esp_now_recv_info_t* info, const uint8_t* d, int n) {
@@ -570,7 +597,11 @@ static void espnowAddPeer(const uint8_t* mac) {
   if (curLink != L_ESPNOW || esp_now_is_peer_exist(mac)) return;
   esp_now_peer_info_t pi = {};
   memcpy(pi.peer_addr, mac, 6); pi.channel = 0; pi.ifidx = WIFI_IF_STA; pi.encrypt = false;
-  esp_now_add_peer(&pi);
+  if (esp_now_add_peer(&pi) != ESP_OK) return;
+  // PHY rate per peer (default would be 1 Mbps): 802.11b 11 Mbps, robust CCK, ~6x less airtime per frame
+  esp_now_rate_config_t rc = {};
+  rc.phymode = WIFI_PHY_MODE_11B; rc.rate = WIFI_PHY_RATE_11M_L; rc.ersu = false; rc.dcm = false;
+  espnowRate = esp_now_set_peer_rate_config(mac, &rc) == ESP_OK ? "11M" : "1M";
 }
 static void setPs() {
   wifi_ps_type_t ps = role == R_RX || act.wifiPs == 0 ? WIFI_PS_NONE : act.wifiPs == 1 ? WIFI_PS_MIN_MODEM : WIFI_PS_MAX_MODEM;
@@ -582,6 +613,7 @@ static void espnowStart() {
   esp_wifi_set_channel(act.ch, WIFI_SECOND_CHAN_NONE);
   esp_now_init();
   esp_now_register_recv_cb(espnowRecv);
+  espnowRate = "1M";
   curLink = L_ESPNOW;
   espnowAddPeer(BCAST);
   peerKnown = false;   // a MAC learned on WiFi/BLE (AP BSSID / BLE addr) is not the peer's ESP-NOW (STA) MAC: re-learn
@@ -590,7 +622,7 @@ static void espnowStart() {
 // WiFi UDP/TCP: RX = SoftAP + listeners, TX = STA
 static int udpS = -1, tcpL = -1, tcpS = -1, udpA = -1;
 static struct sockaddr_in peerAddr; static bool peerAddrOk = false;
-static uint32_t wifiNextScan = 0;
+static uint32_t wifiNextScan = 0, wifiTries = 0; static bool wifiWasUp = false;
 static uint8_t tcpBuf[2048]; static size_t tcpLen = 0;
 
 static int udpBind(int port) {
@@ -622,7 +654,7 @@ static void wifiStart() {
     udpS = udpBind(5006);
     memset(&peerAddr, 0, sizeof peerAddr);
     peerAddr.sin_family = AF_INET; peerAddr.sin_addr.s_addr = inet_addr("192.168.4.1"); peerAddrOk = true;
-    wifiNextScan = millis() + 1500;              // give the dongle time to bring its AP up
+    wifiNextScan = millis() + 1000; wifiTries = 0; wifiWasUp = false;   // the dongle switches ~0.5 s after us
   }
 }
 static void wifiStop() {
@@ -646,17 +678,32 @@ static void tcpFrames() {                         // u16 LE length + radio packe
 static void wifiPoll() {
   if (role == R_TX && WiFi.status() != WL_CONNECTED) {
     if (tcpS >= 0) { xSemaphoreTake(sendLock, portMAX_DELAY); sockClose(tcpS); xSemaphoreGive(sendLock); }
+    wifiWasUp = false;
     if ((int32_t)(millis() - wifiNextScan) < 0) { vTaskDelay(pdMS_TO_TICKS(50)); return; }
-    wifiNextScan = millis() + 6000;
-    int n = WiFi.scanNetworks(false, false, false, 120);
-    int best = -1;
-    for (int i = 0; i < n; i++) if (WiFi.SSID(i).startsWith("XAL-") && (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best))) best = i;
-    if (best >= 0) {
-      memcpy(peerMac, WiFi.BSSID(best), 6); peerKnown = true;
-      WiFi.begin(WiFi.SSID(best).c_str(), WIFI_PASS, WiFi.channel(best), WiFi.BSSID(best));
+    wifiTries++;
+    // Known dongle (from ESP-NOW): join its SoftAP by name on our channel, no scan. Every 4th try
+    // (or when the dongle is unknown) scan instead, preferring the known dongle's SSID.
+    char want[16] = "";
+    if (dongleKnown) snprintf(want, sizeof want, "XAL-%02X%02X", dongleMac[4], dongleMac[5]);
+    if (dongleKnown && wifiTries % 4) {
+      WiFi.begin(want, WIFI_PASS, act.ch);
+    } else {
+      int n = WiFi.scanNetworks(false, false, false, 120);
+      int best = -1;
+      for (int i = 0; i < n; i++) {
+        if (!WiFi.SSID(i).startsWith("XAL-")) continue;
+        if (want[0] && WiFi.SSID(i) == want) { best = i; break; }
+        if (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best)) best = i;
+      }
+      if (best >= 0) WiFi.begin(WiFi.SSID(best).c_str(), WIFI_PASS, WiFi.channel(best), WiFi.BSSID(best));
+      WiFi.scanDelete();
     }
-    WiFi.scanDelete();
+    wifiNextScan = millis() + 1500;
     return;
+  }
+  if (role == R_TX && !wifiWasUp) {               // just joined: the AP BSSID is the peer on this link
+    wifiWasUp = true; wifiTries = 0;
+    memcpy(peerMac, WiFi.BSSID(), 6); peerKnown = true;
   }
   if (role == R_TX && act.link == L_TCP && tcpS < 0) {
     int s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -705,8 +752,9 @@ static BLEServer* bSrv = nullptr;
 static BLECharacteristic *bAud = nullptr, *bCtl = nullptr;
 static BLEClient* bCli = nullptr;
 static BLERemoteCharacteristic* bRCtl = nullptr;
-static volatile bool bConnected = false, bPhyPending = false;
+static volatile bool bConnected = false, bPhyPending = false, bStopping = false;
 static volatile uint16_t bConn = 0xFFFF, bMtu = 23;
+static esp_timer_handle_t bConnTimer = nullptr;   // cancels a central connect attempt after 3 s
 
 class SrvCb : public BLEServerCallbacks {
   void onConnect(BLEServer*, ble_gap_conn_desc* d) override {
@@ -714,7 +762,10 @@ class SrvCb : public BLEServerCallbacks {
     for (int i = 0; i < 6; i++) peerMac[i] = d->peer_id_addr.val[5 - i];
     peerKnown = true; lastContact = millis();
   }
-  void onDisconnect(BLEServer*, ble_gap_conn_desc*) override { bConnected = false; bConn = 0xFFFF; BLEDevice::startAdvertising(); }
+  void onDisconnect(BLEServer*, ble_gap_conn_desc*) override {
+    bConnected = false; bConn = 0xFFFF;
+    if (!bStopping) BLEDevice::startAdvertising();   // never re-advertise while the stack is being torn down
+  }
   void onMtuChanged(BLEServer*, ble_gap_conn_desc*, uint16_t mtu) override { bMtu = mtu; }
 };
 class CtlCb : public BLECharacteristicCallbacks {
@@ -746,11 +797,25 @@ static void bleStart() {
     BLEDevice::startAdvertising();
   }
 }
+// Teardown order: flag (no re-advertise from onDisconnect), stop advertising, disconnect, wait for
+// the disconnect event (<= 400 ms), then deinit. radioUp is already false: nobody sends meanwhile.
 static void bleStop() {
-  if (bCli && bCli->isConnected()) bCli->disconnect();
+  bStopping = true;
+  xSemaphoreTake(sendLock, portMAX_DELAY); bConnected = false; bRCtl = nullptr; xSemaphoreGive(sendLock);
+  if (role == R_TX) {
+    BLEDevice::stopAdvertising();
+    uint16_t h = bConn;
+    if (bSrv && h != 0xFFFF) bSrv->disconnect(h);
+    for (int i = 0; i < 40 && bConn != 0xFFFF; i++) vTaskDelay(pdMS_TO_TICKS(10));
+  } else if (bCli && bCli->isConnected()) {
+    bCli->disconnect();
+    for (int i = 0; i < 40 && bCli->isConnected(); i++) vTaskDelay(pdMS_TO_TICKS(10));
+  }
+  vTaskDelay(pdMS_TO_TICKS(20));
   BLEDevice::deinit(false);                       // deletes server/client objects
   bSrv = nullptr; bAud = bCtl = nullptr; bCli = nullptr; bRCtl = nullptr;
   bConnected = false; bConn = 0xFFFF; bMtu = 23;
+  bStopping = false;
 }
 static void blePhy(uint16_t h) {
   uint8_t m = act.blePhy ? BLE_GAP_LE_PHY_2M_MASK : BLE_GAP_LE_PHY_1M_MASK;
@@ -762,6 +827,11 @@ static void bleNotify(BLERemoteCharacteristic*, uint8_t* d, size_t n, bool) { pu
 static void blePoll() {
   if (role == R_TX) {
     if (bPhyPending && bConnected) { bPhyPending = false; blePhy(bConn); }
+    static uint32_t lastR = 0;                    // TX RSSI from the live connection
+    if (bConnected && millis() - lastR > 1000) {
+      lastR = millis(); int8_t r = 0;
+      if (ble_gap_conn_rssi(bConn, &r) == 0 && r && r != 127) lastRssi = r;
+    }
     vTaskDelay(pdMS_TO_TICKS(20));
     return;
   }
@@ -774,7 +844,7 @@ static void blePoll() {
   xSemaphoreTake(sendLock, portMAX_DELAY); bConnected = false; bRCtl = nullptr; xSemaphoreGive(sendLock);
   BLEScan* sc = BLEDevice::getScan();
   sc->setActiveScan(true); sc->setInterval(100); sc->setWindow(99);
-  BLEScanResults* r = sc->start(2, false);
+  BLEScanResults* r = sc->start(1, false);        // 1 s: linkMx is held, keep link switches snappy
   int best = -1, bestRssi = -999;
   BLEAdvertisedDevice dev;
   for (int i = 0; r && i < r->getCount(); i++) {
@@ -784,7 +854,17 @@ static void blePoll() {
   sc->clearResults();
   if (best < 0) return;
   if (!bCli) bCli = BLEDevice::createClient();
-  if (!bCli->connect(&dev)) return;
+  // The NimBLE BLEClient ignores its timeout argument (fixed 30 s): cancel the attempt after 3 s
+  // ourselves; the stack then reports a failed connect and connect() returns false.
+  if (!bConnTimer) {
+    esp_timer_create_args_t ta = {};
+    ta.callback = [](void*) { ble_gap_conn_cancel(); }; ta.name = "bleconn";
+    esp_timer_create(&ta, &bConnTimer);
+  }
+  if (bConnTimer) esp_timer_start_once(bConnTimer, 3000000);
+  bool ok = bCli->connect(dev.getAddress(), dev.getAddressType(), 3000);
+  if (bConnTimer) esp_timer_stop(bConnTimer);
+  if (!ok) return;
   bCli->setMTU(517);
   BLERemoteService* s = bCli->getService(SVC_UUID);
   BLERemoteCharacteristic* a = s ? s->getCharacteristic(AUD_UUID) : nullptr;
@@ -839,8 +919,12 @@ static bool radioRaw(const uint8_t* p, size_t n, bool audio) {
       if (role == R_TX) {
         if (!bConnected) break;
         BLECharacteristic* c = audio ? bAud : bCtl;
-        if (c) { c->setValue(p, n); c->notify(); ok = true; }
-      } else if (bRCtl && bConnected) { bRCtl->writeValue((uint8_t*)p, n, false); ok = true; }
+        if (!c) break;
+        // notify straight through NimBLE so a full mbuf pool / dead link shows up as a failure
+        struct os_mbuf* om = ble_hs_mbuf_from_flat(p, n);
+        ok = om && ble_gatts_notify_custom(bConn, c->getHandle(), om) == 0;   // om is consumed either way
+      } else if (bRCtl && bConnected) ok = bRCtl->writeValue((uint8_t*)p, n, false);
+      if (!ok && !audio) sendFails = sendFails + 1;              // audio failures are counted by radioSendAudio
       break;
   }
   xSemaphoreGive(sendLock);
@@ -849,13 +933,32 @@ static bool radioRaw(const uint8_t* p, size_t n, bool audio) {
 
 static void linkStart() {
   xSemaphoreTake(linkMx, portMAX_DELAY);
-  if (act.radio && act.link != L_USB) {
-    if (act.link == L_ESPNOW) espnowStart();
+  if (act.radio) {
+    // link usb + radio 1: audio goes over USB, but the radio stays up idle on ESP-NOW (RF active,
+    // beacon/heartbeat/relay to the dongle keep working). radio 0: radio fully off.
+    if (act.link == L_ESPNOW || act.link == L_USB) espnowStart();
     else if (act.link == L_BLE) bleStart();
     else wifiStart();
     if (act.link != L_BLE) esp_wifi_set_max_tx_power(act.txpwr * 4);   // units of 0.25 dBm
     radioUp = true;
   } else WiFi.mode(WIFI_OFF);
+  xSemaphoreGive(linkMx);
+}
+
+// txpwr / wifi_ps on the running link (F10)
+static void radioTune() {
+  xSemaphoreTake(linkMx, portMAX_DELAY);
+  if (radioUp) {
+    if (curLink == L_BLE) {
+      esp_power_level_t p = blePower(act.txpwr);
+      BLEDevice::setPower(p); BLEDevice::setPower(p, ESP_BLE_PWR_TYPE_ADV); BLEDevice::setPower(p, ESP_BLE_PWR_TYPE_SCAN);
+      for (int h = 0; h < 3; h++) BLEDevice::setPower(p, (esp_ble_power_type_t)(ESP_BLE_PWR_TYPE_CONN_HDL0 + h));   // live connections
+    } else {
+      setPs();
+      esp_wifi_set_max_tx_power(act.txpwr * 4);
+    }
+    logMsg("txpwr %d dBm, wifi_ps %s applied in place", act.txpwr, PSS[act.wifiPs]);
+  }
   xSemaphoreGive(linkMx);
 }
 
@@ -912,11 +1015,12 @@ static void handleSerial() {
 
 void setup() {
   pinMode(LED_PIN, OUTPUT); digitalWrite(LED_PIN, HIGH);
+  Serial.setRxBufferSize(4096);                  // host sends ~300 B command bursts: default 256 B drops bytes
   Serial.setTxBufferSize(16384);
   Serial.begin(921600);
   usbLock = xSemaphoreCreateMutex(); cfgLock = xSemaphoreCreateMutex();
   sendLock = xSemaphoreCreateMutex(); linkMx = xSemaphoreCreateMutex();
-  rxQ = xQueueCreate(48, sizeof(RPkt)); cmdQ = xQueueCreate(8, sizeof(CmdLine));
+  rxQ = xQueueCreate(48, sizeof(RPkt)); cmdQ = xQueueCreate(32, sizeof(CmdLine));
   loadCfg();
   if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER && rtcMagic == 0xA0D10 && rtcCfg.ver == cfg.ver) cfg = rtcCfg;
   rtcMagic = 0;
@@ -939,24 +1043,30 @@ void loop() {
 
   if (pendingApplyAt && (int32_t)(now - pendingApplyAt) >= 0) { pendingApplyAt = 0; applyReal(false); armedAt = millis(); }
 
-  // Safety: a radio-delivered change must be confirmed by dongle contact on the new settings within 10 s.
+  // Safety: a radio-delivered change must be confirmed by dongle contact on the new settings
+  // within 10 s (20 s when the link itself changed).
   if (revertArmed && role == R_TX) {
     if ((int32_t)(lastContact - armedAt) > 200) revertArmed = false;
-    else if (now - armedAt > 10000) {
+    else if (now - armedAt > revertWin) {
       revertArmed = false;
       xSemaphoreTake(cfgLock, portMAX_DELAY); cfg = prevCfg; xSemaphoreGive(cfgLock);
       applyReal(false);
-      logMsg("no dongle contact 10 s after a radio config change: reverted to previous config");
+      logMsg("no dongle contact %lu s after a radio config change: reverted to previous config", (unsigned long)(revertWin / 1000));
     }
   }
-  // The dongle follows the same rule after a coordinated switch, so both ends meet again.
+  // The dongle follows the same rule after a coordinated switch, so both ends meet again. It only
+  // trusts the new link after >= 2 s of steady contact (no gap > 1.5 s), so a stray early packet
+  // cannot strand it on a link the TX later reverts from.
   if (rxFollow && role == R_RX && !pendingApplyAt) {
-    if ((int32_t)(lastContact - armedAt) > 200) rxFollow = false;
-    else if (now - armedAt > 12000) {
+    if ((int32_t)(lastContact - armedAt) > 200 && now - lastContact < 1500) {
+      if (!steadySince) steadySince = now;
+      else if (now - steadySince >= 2000) rxFollow = false;
+    } else steadySince = 0;
+    if (rxFollow && now - armedAt > revertWin) {
       rxFollow = false;
       xSemaphoreTake(cfgLock, portMAX_DELAY); cfg = prevCfg; xSemaphoreGive(cfgLock);
       applyReal(false);
-      logMsg("TX not heard 12 s after link change: dongle reverted too");
+      logMsg("TX not heard steadily %lu s after link change: dongle reverted too", (unsigned long)(revertWin / 1000));
     }
   }
 
