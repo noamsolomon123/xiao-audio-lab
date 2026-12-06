@@ -1,3 +1,4 @@
 .superpowers/
 results/
 *.bat.tmp
+.claude/

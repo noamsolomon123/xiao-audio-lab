@@ -500,12 +500,12 @@ function renderTree() {
   const el = $('tree'); let h = '';
   const ar = activeRun(); const arTest = ar && pick(ar, 'testId', 'test');
   for (const st of S.cat.stages) {
-    const ts = S.cat.tests.filter((t) => String(t.stage) === String(st.id));
+    const ts = S.cat.tests.filter((t) => String(t.stage) === String(st.id)).sort((a, b) => (a.needs_gear ? 1 : 0) - (b.needs_gear ? 1 : 0));
     const dn = ts.filter((t) => S.done[t.id]).length;
     const open = S.open[st.id] !== undefined ? S.open[st.id] : (ts.some((t) => t.id === S.sel || t.id === arTest));
     h += '<div class="stg"><div class="h" data-st="' + esc(st.id) + '">' + (open ? '▾' : '▸') + ' <b>' + esc(st.name) + '</b> <span class="num xs">' + dn + '/' + ts.length + '</span></div>';
     if (open) for (const t of ts) {
-      h += '<div class="ti' + (S.sel === t.id ? ' on' : '') + '" data-t="' + esc(t.id) + '"><span class="ck">' + (S.done[t.id] ? '✓' : '') + '</span><span>' + bidi(t.title) + (arTest === t.id ? ' <span class="mu">· רץ</span>' : '') + '</span></div>';
+      h += '<div class="ti' + (S.sel === t.id ? ' on' : '') + '" data-t="' + esc(t.id) + '"><span class="ck">' + (S.done[t.id] ? '✓' : '') + '</span><span>' + bidi(t.title) + (arTest === t.id ? ' <span class="mu">· רץ</span>' : '') + (t.needs_gear ? ' <span class="mu xs" title="' + esc(t.needs_gear) + '">· דורש ציוד</span>' : '') + '</span></div>';
     }
     h += '</div>';
   }
@@ -566,6 +566,7 @@ function beforeHtml(t) {
   let h = '<div class="ghead"><h1>' + bidi(t.title) + '</h1><span class="mu xs ltr">' + esc(t.id) + '</span></div>';
   h += '<div class="why" style="font-size:14px">' + gtext(t.why) + '</div>';
   h += '<dl class="gsec">';
+  if (t.needs_gear) h += '<dt>דורש ציוד</dt><dd class="warn">' + bidi(t.needs_gear) + ' (עוד אין לך. אפשר לדלג על הבדיקה הזו)</dd>';
   if (t.gear && t.gear.length) h += '<dt>על השולחן</dt><dd class="gear">' + t.gear.map((g) => '<span>' + bidi(g) + '</span>').join('') + '</dd>';
   if (t.mode) h += '<dt>איפה ' + bdChip('tx') + '</dt><dd>' + esc(MODE_NAME[t.mode] || t.mode) + (t.mode === 'power' ? ' · כבל <b>' + (cable() === 'cut' ? 'חתוך' : 'רגיל') + '</b>' : '') + '</dd>';
   const ps = Object.keys(t.params || {});
