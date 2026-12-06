@@ -1,4 +1,5 @@
-# Validates src/tests.json against the spec (config keys/values, schema, unique ids).
+# Validates src/tests.json against the specs (2026-12-06 base + 2026-12-07 guided mode):
+# config keys/values, schema, unique ids, guided-mode fields (mode, cards, waits, tokens, gear).
 # PowerShell 5 compatible. Exit 0 = OK, 1 = errors.
 param([string]$Path = (Join-Path $PSScriptRoot '..\src\tests.json'))
 $ErrorActionPreference = 'Stop'
@@ -18,6 +19,35 @@ $signals = @('tone1k','sweep','silence','clicks','speech','none')
 $metrics = @('level_dbfs','peak_dbfs','floor_dbfs','snr_db','thd_pct','fr','dc','clip','kbps','loss_pct',
   'dropouts','dropout_max_ms','jitter_ms','rssi_avg','rssi_min','rtt_ms','temp_c','heap','latency_ms')
 $manual = @('mA_avg','mA_peak','uA_sleep','V','V_sag','distance_m','obstacle','rating','notes')
+$modes = @('power','usb','radio')
+$waits = @('next','mic_usb_on','mic_usb_off','mic_link','mic_gone')
+$cables = @('cut','regular')
+$heb = '[\u0590-\u05FF]'
+# UI never shows these board words (TX, RX, Hebrew transmitter/receiver; escaped: file is ASCII for PS5) (owner decision 07.12); use {mic} / {dongle}
+$banned = '(?<![A-Za-z])(TX|RX)(?![A-Za-z])|\u05DE\u05E9\u05D3\u05E8|\u05E7\u05D5\u05DC\u05D8|Sense-A'
+
+function Test-Text($id, $where, $s, $allowValue) {
+  if (-not $s) { Err "$id : empty text in $where"; return }
+  foreach ($m in [regex]::Matches($s, '\{([^}]*)\}')) {
+    $tok = $m.Groups[1].Value
+    if ($tok -eq 'value') { if (-not $allowValue) { Err "$id : {value} only allowed in each cards ($where)" } }
+    elseif (@('mic','dongle') -notcontains $tok) { Err "$id : unknown token {$tok} in $where" }
+  }
+  if ($s -match $banned) { Err "$id : banned board word in $where : '$($Matches[0])'" }
+}
+
+function Test-Cards($id, $name, $cards, $allowValue) {
+  if ($null -eq $cards) { return }
+  $i = 0
+  foreach ($c in @($cards)) {
+    $i++; $w = "$name[$i]"
+    if ($null -eq $c -or $c -is [string]) { Err "$id : $w is not a card object"; continue }
+    Test-Text $id $w $c.text $allowValue
+    if ($c.text -and $c.text -notmatch $heb) { Err "$id : $w text not Hebrew" }
+    if ($waits -notcontains $c.wait) { Err "$id : $w bad wait '$($c.wait)'" }
+    if ($null -ne $c.cable -and $cables -notcontains $c.cable) { Err "$id : $w bad cable '$($c.cable)'" }
+  }
+}
 
 function Test-Val($id, $k, $v) {
   $s = [string]$v
@@ -32,14 +62,35 @@ function Test-Val($id, $k, $v) {
 
 $stageIds = @{}
 foreach ($st in $cat.stages) { if (-not $st.name) { Err "stage $($st.id) has no name" }; $stageIds[[string]$st.id] = 0 }
-if ($stageIds.Count -ne 6) { Err "expected 6 stages, got $($stageIds.Count)" }
+if ($stageIds.Count -ne 7) { Err "expected 7 stages (0..6), got $($stageIds.Count)" }
+foreach ($k in 0..6) { if (-not $stageIds.ContainsKey([string]$k)) { Err "stage $k missing" } }
 
 $ids = @{}
 foreach ($t in $cat.tests) {
   $id = $t.id
   if (-not $id) { Err 'test without id'; continue }
   if ($ids.ContainsKey($id)) { Err "duplicate id $id" } else { $ids[$id] = 1 }
-  foreach ($f in 'title','why') { if (-not $t.$f) { Err "$id : missing $f" } }
+  foreach ($f in 'title','why') { if (-not $t.$f) { Err "$id : missing $f" } elseif ($t.$f -notmatch $heb) { Err "$id : $f not Hebrew" } }
+  if ($t.title -match '\{') { Err "$id : tokens not allowed in title" }
+  if ($t.title -match $banned) { Err "$id : banned board word in title" }
+  Test-Text $id 'why' $t.why $false
+  foreach ($s in @($t.setup)) { Test-Text $id 'setup' $s $false }
+  # guided mode (spec 2026-12-07)
+  if ($modes -notcontains $t.mode) { Err "$id : mode '$($t.mode)' not in [$($modes -join ',')]" }
+  if ($null -ne $t.record -and -not ($t.record -is [bool])) { Err "$id : record must be true/false" }
+  if ($null -ne $t.needs_usb_unplug -and -not ($t.needs_usb_unplug -is [bool])) { Err "$id : needs_usb_unplug must be true/false" }
+  if ($null -ne $t.settle_s) { $n = 0.0; if (-not [double]::TryParse([string]$t.settle_s, [ref]$n) -or $n -lt 0) { Err "$id : bad settle_s" } }
+  if ($null -ne $t.repeat) { $n = 0; if (-not [int]::TryParse([string]$t.repeat, [ref]$n) -or $n -lt 1) { Err "$id : repeat must be integer >= 1" } }
+  $gear = @(); if ($null -ne $t.gear) { $gear = @($t.gear) }
+  if ($t.mode -eq 'power' -and $gear.Count -lt 1) { Err "$id : power test without gear" }
+  foreach ($g in $gear) { if (-not $g -or $g -is [array]) { Err "$id : bad gear item" } }
+  $nCards = 0; foreach ($f in 'prep','each') { if ($null -ne $t.$f) { $nCards += @($t.$f).Count } }
+  if ($nCards -lt 1) { Err "$id : no prep or each cards" }
+  Test-Cards $id 'prep' $t.prep $false
+  Test-Cards $id 'each' $t.each $true
+  Test-Cards $id 'finish' $t.finish $false
+  if ($t.record -eq $false -and $t.signal -ne 'none') { Err "$id : record false but signal '$($t.signal)'" }
+  if ($t.params -and $t.params.radio -eq 0 -and $t.params.link -and $t.params.link -ne 'usb') { Err "$id : radio 0 with link $($t.params.link)" }
   if (-not $stageIds.ContainsKey([string]$t.stage)) { Err "$id : bad stage $($t.stage)" } else { $stageIds[[string]$t.stage]++ }
   if (@($t.setup).Count -lt 1) { Err "$id : setup empty" }
   if ($null -eq $t.params) { Err "$id : params missing" } else {
