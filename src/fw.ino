@@ -201,7 +201,7 @@ static void radioMsg(const char* s) { if (role == R_TX && radioUp) radioText('M'
 // ---------- audio task (TX): mic / tone / silence -> gain -> codec -> link ----------
 static int16_t pcm[MAX_SAMPLES];
 static uint8_t enc[MAX_SAMPLES * 2 + 16];
-static volatile bool micRunning = false;
+static volatile bool micRunning = false, holdAudio = false, audioParked = false;
 static uint32_t micRate = 0, seq = 0;
 
 static void micStop() { if (micRunning) { i2s.end(); micRunning = false; micRate = 0; } }
@@ -220,8 +220,8 @@ static void audioTask(void*) {
   for (;;) {
     xSemaphoreTake(cfgLock, portMAX_DELAY); Cfg c = act; xSemaphoreGive(cfgLock);
     bool wantRadio = c.link != L_USB;
-    if (role != R_TX || !c.stream || (wantRadio && (!radioUp || !c.radio))) {
-      micStop(); vTaskDelay(pdMS_TO_TICKS(20)); wake = xTaskGetTickCount(); continue;
+    if (holdAudio || role != R_TX || !c.stream || (wantRadio && (!radioUp || !c.radio))) {
+      micStop(); audioParked = holdAudio; vTaskDelay(pdMS_TO_TICKS(20)); wake = xTaskGetTickCount(); continue;
     }
     int n = c.rate * c.frameMs / 1000;
     uint32_t t0 = millis();
@@ -248,6 +248,7 @@ static void audioTask(void*) {
       clipCount += clips;
     } else {
       micStop();
+      if (xTaskGetTickCount() - wake > pdMS_TO_TICKS(3 * c.frameMs)) wake = xTaskGetTickCount();   // no catch-up burst
       vTaskDelayUntil(&wake, pdMS_TO_TICKS(c.frameMs));      // keep real-time pace without the mic
       if (c.src == S_TONE) {                                  // 1 kHz -12 dBFS, gain not applied (known level)
         float inc = 2 * PI * 1000.0f / c.rate;
@@ -317,9 +318,12 @@ static void doSleep(const char* s) {
   Serial.flush(); delay(50);
   esp_sleep_enable_timer_wakeup((uint64_t)sec * 1000000ULL);
   if (deep) { rtcCfg = act; rtcMagic = 0xA0D10; esp_deep_sleep_start(); }               // wakes as a fresh boot with the saved config
-  linkStop(); micStop();
+  holdAudio = true;
+  for (int i = 0; i < 50 && !audioParked; i++) delay(5);   // I2S belongs to the audio task
+  linkStop();
   esp_light_sleep_start();
   linkStart();
+  holdAudio = false; audioParked = false;
   logMsg("woke from light sleep");
 }
 
@@ -385,8 +389,8 @@ static void applyReal(bool fromRadio) {
   strcpy(cfg.sleep, "none"); strcpy(act.sleep, "none");   // sleep is one-shot
   xSemaphoreGive(cfgLock);
   applyHw(old);
-  if (fromRadio && role == R_TX) { prevCfg = old; revertArmed = true; armedAt = millis(); }
   if (strcmp(sl, "none")) doSleep(sl);
+  if (fromRadio && role == R_TX) { prevCfg = old; revertArmed = true; armedAt = millis(); }
 }
 
 static void applyNow(bool fromRadio) {
@@ -515,6 +519,7 @@ static void handlePacket(RPkt& p) {
     return;
   }
   // RX role
+  if (k == 'B') return;                           // another dongle's beacon
   if (!peerKnown && p.mac[0] | p.mac[1] | p.mac[2] | p.mac[3] | p.mac[4] | p.mac[5]) {
     memcpy(peerMac, p.mac, 6); peerKnown = true; if (act.link == L_ESPNOW) espnowAddPeer(peerMac);
   }
@@ -567,9 +572,13 @@ static void espnowAddPeer(const uint8_t* mac) {
   memcpy(pi.peer_addr, mac, 6); pi.channel = 0; pi.ifidx = WIFI_IF_STA; pi.encrypt = false;
   esp_now_add_peer(&pi);
 }
+static void setPs() {
+  wifi_ps_type_t ps = role == R_RX || act.wifiPs == 0 ? WIFI_PS_NONE : act.wifiPs == 1 ? WIFI_PS_MIN_MODEM : WIFI_PS_MAX_MODEM;
+  WiFi.setSleep(ps);
+}
 static void espnowStart() {
   WiFi.mode(WIFI_STA); WiFi.disconnect();
-  esp_wifi_set_ps(act.wifiPs == 0 ? WIFI_PS_NONE : act.wifiPs == 1 ? WIFI_PS_MIN_MODEM : WIFI_PS_MAX_MODEM);
+  setPs();
   esp_wifi_set_channel(act.ch, WIFI_SECOND_CHAN_NONE);
   esp_now_init();
   esp_now_register_recv_cb(espnowRecv);
@@ -597,6 +606,7 @@ static void wifiStart() {
   curLink = act.link;
   if (role == R_RX) {
     WiFi.mode(WIFI_AP);
+    setPs();
     WiFi.softAP(ssid, WIFI_PASS, act.ch, 0, 1);
     udpS = udpBind(5006);
     if (act.link == L_UDP) udpA = udpBind(5005);
@@ -608,7 +618,7 @@ static void wifiStart() {
     }
   } else {
     WiFi.mode(WIFI_STA);
-    esp_wifi_set_ps(act.wifiPs == 0 ? WIFI_PS_NONE : act.wifiPs == 1 ? WIFI_PS_MIN_MODEM : WIFI_PS_MAX_MODEM);
+    setPs();
     udpS = udpBind(5006);
     memset(&peerAddr, 0, sizeof peerAddr);
     peerAddr.sin_family = AF_INET; peerAddr.sin_addr.s_addr = inet_addr("192.168.4.1"); peerAddrOk = true;
