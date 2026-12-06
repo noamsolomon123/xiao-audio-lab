@@ -24,9 +24,9 @@ Check 'no clips' ([XAnalysis]::Clips($x) -eq 0)
 
 # ---- full Analyze() returns numbers ----
 $m = [XAnalysis]::Analyze($x, $rate, 'tone1k')
-Check "Analyze snrDb ($($m['snrDb']))" ($m['snrDb'] -ge 45 -and $m['snrDb'] -le 51)
-Check "Analyze thdPct ($($m['thdPct']))" ($m['thdPct'] -lt 1)
-Check "Analyze levelDb ($($m['levelDb']))" (Near $m['levelDb'] -12 0.3)
+Check "Analyze snr_db ($($m['snr_db']))" ($m['snr_db'] -ge 45 -and $m['snr_db'] -le 51)
+Check "Analyze thd_pct ($($m['thd_pct']))" ($m['thd_pct'] -lt 1)
+Check "Analyze level_dbfs ($($m['level_dbfs']))" (Near $m['level_dbfs'] -12 0.3)
 
 # ---- known 2nd harmonic: 10 % ----
 $h1 = [XSignal]::Tone($rate, 1000, -6, 2); $h2 = [XSignal]::Tone($rate, 2000, -26, 2)
@@ -49,7 +49,7 @@ $sil = [XSignal]::ToPcm([XSignal]::Noise($rate, -60, 3, 3))
 $fl = [XAnalysis]::FloorDb($sil, $rate)
 Check "noise floor ~-60 dBFS (got $([Math]::Round($fl,2)))" (Near $fl -60 2)
 $sm = [XAnalysis]::Analyze($sil, $rate, 'silence')
-Check "silence: no THD, floor number" ($null -eq $sm['thdPct'] -and (Near $sm['floorDb'] -60 2))
+Check "silence: no THD, floor number" ($null -eq $sm['thd_pct'] -and (Near $sm['floor_dbfs'] -60 2))
 
 # ---- frequency response on a flat log sweep ----
 $sw = [XSignal]::ToPcm([XSignal]::Sweep($rate, 100, 8000, 5, -12))
