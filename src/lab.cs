@@ -589,7 +589,7 @@ public class XDemoWorld {
   public volatile string PcSignal = "none"; public double PcSignalAt = 0;
   public double DistanceM = 2;
   readonly Random rnd = new Random(5); readonly object l = new object();
-  Thread th; volatile bool running; uint seq; double nextFrameMs, lastStaMs, phase; XAdpcmState adpcm = new XAdpcmState();
+  Thread th; volatile bool running; uint seq; double nextFrameMs, lastStaMs, phase, sampT; XAdpcmState adpcm = new XAdpcmState();
   double lastArrive = 0, jSum, jSq; int jN;
 
   public XDemoWorld(XLab lab) {
@@ -750,7 +750,9 @@ public class XDemoWorld {
     double g = Math.Pow(10, int.Parse(a["gain"]) / 20.0), lat = LinkLatency[lk] / 1000.0;
     bool radioOn = a["radio"] == "1"; int txp = int.Parse(a["txpwr"]);
     double buzz = !radioOn ? 0 : Math.Pow(10, (lk == "usb" ? -88 : -84 + txp * 1.1) / 20);
-    var x = new double[n]; double t0 = XLab.NowMs / 1000.0 - fms / 1000.0;
+    var x = new double[n]; double wall = XLab.NowMs / 1000.0 - fms / 1000.0;
+    // continuous sample clock (wall clock per frame would tear the waveform at every frame edge)
+    if (Math.Abs(sampT - wall) > 0.2) sampT = wall; double t0 = sampT; sampT += (double)n / rate;
     for (int i = 0; i < n; i++) {
       double ts = t0 + (double)i / rate;
       double bz = buzz * (Math.Sin(2 * Math.PI * 217 * ts) > 0 ? 1 : -1);

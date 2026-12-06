@@ -173,6 +173,7 @@ const api = {
   flash: (port, role) => api.j('POST', '/api/flash', { port, role }),
   run: (testId) => api.j('POST', '/api/run', { testId }),
   stop: () => api.j('POST', '/api/stop', {}),
+  next: () => api.j('POST', '/api/next', {}),
   step: (runId, step, fields) => api.j('POST', '/api/step', { runId, step, fields }),
   done: (testId, done) => api.j('POST', '/api/done', { testId, done }),
   liveRec: (on) => api.j('POST', '/api/live/rec', { on }),
@@ -185,7 +186,7 @@ const api = {
 /* ===== dictionaries ===== */
 const METRICS = {
   level_dbfs: ['רמה', 'dBFS'], peak_dbfs: ['פיק', 'dBFS'], floor_dbfs: ['רצפת רעש', 'dBFS'], snr_db: ['SNR', 'dB'],
-  thd_pct: ['THD', '%'], fr: ['תגובת תדר', 'dB מול 1k'], dc: ['DC', 'FS'], clip: ['רוויה', 'דגימות'],
+  thd_pct: ['THD', '%'], fr: ['תגובת תדר', 'dB מול 1k'], dc: ['DC', 'LSB'], clip: ['רוויה', 'דגימות'],
   kbps: ['קצב', 'kbps'], loss_pct: ['אובדן', '%'], dropouts: ['נפילות', 'פעמים'], dropout_max_ms: ['נפילה ארוכה', 'ms'],
   jitter_ms: ['ריצוד', 'ms'], rssi_avg: ['RSSI ממוצע', 'dBm'], rssi_min: ['RSSI מינ\'', 'dBm'], rtt_ms: ['RTT', 'ms'],
   temp_c: ['טמפ\' משדר', '°C'], heap: ['heap', 'KB'], latency_ms: ['השהיה', 'ms']
@@ -204,7 +205,7 @@ const CFG = {
 const CFG_UNIT = { rate: 'Hz', frame_ms: 'ms', txpwr: 'dBm', cpu: 'MHz', gain: 'dB', ch: '' };
 const LINK_NAME = { usb: 'USB', udp: 'WiFi UDP', tcp: 'WiFi TCP', espnow: 'ESP-NOW', ble: 'BLE' };
 const SIGNAL_NAME = { tone1k: 'טון 1 kHz מהרמקול', sweep: 'סוויפ 100 Hz-8 kHz', silence: 'שקט', clicks: 'קליקים 1/ש\'', speech: 'דיבור (אתה מדבר)', none: 'בלי אות מהמחשב' };
-const PHASE_NAME = { start: 'מתחיל', config: 'שולח הגדרות', settle: 'התייצבות', record: 'מקליט', analyse: 'מנתח' };
+const PHASE_NAME = { start: 'מתחיל', config: 'שולח הגדרות', settle: 'התייצבות', record: 'מקליט', analyse: 'מנתח', wait: 'ממתין לך' };
 const STATUS_NAME = { done: 'הסתיים', stopped: 'נעצר', running: 'רץ', snapshot: 'צילום מצב', error: 'שגיאה' };
 const ROLE_NAME = { tx: 'משדר', rx: 'דונגל' };
 const SERIES = ['#5b8def', '#3fb6b0', '#d9a441', '#a07be0', '#c0c8d4', '#d08770', '#7fb0d8', '#b5a46a'];
@@ -306,7 +307,7 @@ function txInfo() {
   if (relayed) return { b: null, sta: relayed, via: 'דרך הדונגל' };
   return { b: null, sta: null, via: '' };
 }
-function activeRun() { const r = S.state && S.state.run; return r && (r.active !== false) && pick(r, 'testId', 'test') ? r : null; }
+function activeRun() { const r = S.state && S.state.run; return r && (r.active !== false) && (!r.state || r.state === 'running') && pick(r, 'testId', 'test') ? r : null; }
 
 /* ===== nav ===== */
 document.querySelectorAll('#side a').forEach((a) => a.onclick = () => show(a.dataset.s));
@@ -400,16 +401,17 @@ function renderDetail() {
   }
   h += '</div>';
   if (running && t.signal === 'speech') h += '<div class="prompt">דבר עכשיו, בקול רגיל, את אותו משפט בכל צעד.</div>';
-  if (running && t.manual_sweep) h += '<div class="prompt">צעדים ידניים: כוון את ' + esc((MANUAL[t.manual_sweep.field] || [t.manual_sweep.field])[0]) + ' לפי הטבלה לפני כל צעד.</div>';
+  if (running && pick(ar, 'phase') === 'wait') h += '<div class="prompt">כוון עכשיו: <b>' + esc(ar.msg || '') + '</b> &nbsp; <button class="pri" id="bNext">המשך ▶</button></div>';
+  else if (running && t.manual_sweep) h += '<div class="prompt">צעדים ידניים: הריצה תעצור לפני כל ערך ותחכה ל"המשך".</div>';
   // step table
   if (run && run.steps.length) h += stepTable(t, run);
   else h += '<div class="empty">' + (running ? 'ממתין לצעד הראשון…' : 'עוד לא הורץ.') + '</div>';
-  if (t.manual_sweep && run && !running && run.steps.length < t.manual_sweep.values.length) h += '<div class="mu sm" style="margin-top:6px">לבדיקה עם צעדים ידניים: אם הריצה עשתה צעד אחד, הרץ שוב לכל ערך ובחר את הערך בעמודה. כל ריצה נשמרת בנפרד.</div>';
   if (run) h += '<div style="margin-top:10px"><div class="mu sm">הערות לריצה ✎</div><textarea id="runNotes" rows="2" style="width:100%">' + esc(run.notes) + '</textarea></div>';
   h += '<div class="row" style="margin-top:12px"><label class="row"><input type="checkbox" id="cDone"' + (S.done[t.id] ? ' checked' : '') + '> סמן כבוצע</label></div>';
   el.innerHTML = h;
   const bR = $('bRun'); if (bR) bR.onclick = async () => { bR.disabled = true; const r = await safe(api.run(t.id), 'הרצה'); if (r && r.ok === false) { toast('לא הורץ: ' + (r.err || '')); bR.disabled = false; } poll(); };
   const bS = $('bStop'); if (bS) bS.onclick = async () => { await safe(api.stop(), 'עצירה'); poll(); };
+  const bN = $('bNext'); if (bN) bN.onclick = async () => { bN.disabled = true; await safe(api.next(), 'המשך'); poll(); };
   const rs = $('runSel'); if (rs) rs.onchange = () => { S.selRun[t.id] = rs.value; renderDetail(); };
   $('cDone').onchange = async (e) => { S.done[t.id] = e.target.checked; renderTree(); await safe(api.done(t.id, e.target.checked), 'סימון'); };
   const rn = $('runNotes'); if (rn) rn.onchange = async () => { run.notes = rn.value; const r = await safe(api.step(run.id, 0, { notes: rn.value }), 'הערות'); if (r && r.ok === false) toast(r.error || r.msg || 'לא נשמר'); };
