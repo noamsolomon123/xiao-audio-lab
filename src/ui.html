@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XIAO AUDIO LAB</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#0d1219;--pa:#121823;--pa2:#161e2b;--ln:#2b3a52;--sel:#24324a;--tx:#cfd8e3;--mu:#8696ab;--hi:#e8eef5;--ac:#2d6cdf;--ok:#3d9a6a;--wa:#c8963a;--r:6px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:13px/1.45 system-ui,"Segoe UI",Arial,sans-serif}
+body{display:flex;flex-direction:column;overflow:hidden}
+button,select,input,textarea{font:inherit;color:var(--tx);background:var(--pa2);border:1px solid var(--ln);border-radius:var(--r);padding:4px 9px}
+button{cursor:pointer}button:hover{border-color:#3d5273;background:#1b2433}
+button.pri{background:var(--ac);border-color:var(--ac);color:#fff}button.pri:hover{background:#3a78e6}
+button:disabled{opacity:.45;cursor:default}
+input:focus,select:focus,textarea:focus{outline:1px solid #3d5a8a;outline-offset:0}
+a{color:#7fa6ea}
+.num,.ltr{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.mu{color:var(--mu)}.sm{font-size:12px}.xs{font-size:11px}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#243046;border-radius:4px}::-webkit-scrollbar-track{background:transparent}
+/* top status bar */
+#top{display:flex;gap:18px;align-items:center;background:#1b2230;padding:6px 12px;border-bottom:1px solid var(--ln);font-size:12px;white-space:nowrap;overflow:hidden}
+#top .brand{font-weight:600;letter-spacing:.06em;color:var(--hi);direction:ltr}
+#top .it{display:flex;gap:6px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:#46536a;display:inline-block;flex:none}
+.dot.on{background:var(--ok)}.dot.wa{background:var(--wa)}
+.badge{border:1px solid var(--ln);border-radius:4px;padding:0 6px;font-size:11px;color:var(--mu)}
+#main{flex:1;display:flex;min-height:0}
+/* sidebar (first child = right side in RTL) */
+#side{width:150px;background:var(--pa);border-left:1px solid var(--ln);padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+#side a{display:block;padding:6px 10px;border-radius:var(--r);color:#9fb0c3;text-decoration:none;cursor:pointer}
+#side a.on{background:var(--sel);color:#fff}
+#side a:hover{color:#fff}
+#side .foot{margin-top:auto;font-size:11px;color:var(--mu);direction:ltr;text-align:right}
+#view{flex:1;min-width:0;overflow:auto}
+.scr{display:none;height:100%}.scr.on{display:flex}
+/* tests screen */
+#tree{width:270px;flex:none;border-left:1px solid var(--ln);overflow:auto;padding:8px 6px}
+.stg{margin-bottom:4px}
+.stg>.h{cursor:pointer;color:var(--mu);padding:4px 6px;user-select:none}
+.stg>.h b{color:var(--tx);font-weight:500}
+.ti{display:flex;gap:6px;padding:3px 8px;border-radius:4px;cursor:pointer;align-items:baseline}
+.ti:hover{background:#18202d}.ti.on{background:var(--sel)}
+.ti .ck{width:14px;flex:none;color:var(--mu)}
+.ti .id{color:var(--mu);font-size:11px;direction:ltr;flex:none;min-width:22px}
+#det{flex:1;min-width:0;overflow:auto;padding:14px 18px}
+h1{font-size:17px;font-weight:600;margin:0 0 2px;color:var(--hi)}
+h2{font-size:13px;font-weight:600;margin:14px 0 6px;color:var(--mu)}
+.why{color:#aab7c8;margin:4px 0 8px}
+ol.setup{margin:4px 0;padding-inline-start:20px}ol.setup li{margin:2px 0}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chip{unicode-bidi:plaintext;border:1px solid var(--ln);padding:2px 8px;border-radius:4px;font-size:12px;background:#111823}
+.chip.sw{border-color:#3d5a8a}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.prog{flex:1;min-width:160px;height:6px;background:#1b2433;border-radius:3px;overflow:hidden}
+.prog>i{display:block;height:100%;background:#4a6fa8;width:0}
+.prompt{border:1px solid #3d5a8a;background:#132036;padding:8px 10px;border-radius:var(--r);margin:8px 0}
+table.st{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}
+table.st th{font-weight:500;color:var(--mu);text-align:right;padding:4px 6px;border-bottom:1px solid var(--ln);white-space:nowrap;vertical-align:bottom}
+table.st th .u{display:block;font-size:10px;color:#6c7b90}
+table.st td{padding:3px 6px;border-bottom:1px solid #1b2433;vertical-align:middle}
+table.st td.n{direction:ltr;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.st tr.cur td{background:#131c2a}
+table.st input{width:70px;padding:2px 5px;background:#1b2230;font-variant-numeric:tabular-nums}
+table.st input.w{width:150px}
+table.st select{padding:1px 3px;background:#1b2230}
+.fr{font-size:10px;line-height:1.25;color:#aab7c8;direction:ltr;white-space:nowrap}
+.empty{color:var(--mu);padding:16px 0}
+.box{border:1px solid var(--ln);border-radius:var(--r);padding:10px;background:var(--pa)}
+/* boards */
+.pad{padding:14px 18px;flex:1;min-width:0;overflow:auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px}
+.card{border:1px solid var(--ln);border-radius:var(--r);padding:10px;background:var(--pa)}
+.card.unk{border-style:dashed}
+.card .t{font-size:14px;display:flex;gap:8px;align-items:center}
+.card .meta{color:var(--mu);margin:4px 0 8px}
+.banner{border:1px solid var(--wa);color:#e6c98f;background:#2a2312;padding:8px 10px;border-radius:var(--r);margin-bottom:10px}
+pre.log{background:#0a0e14;border:1px solid #1b2433;border-radius:4px;padding:6px;font:11px/1.4 Consolas,monospace;max-height:150px;overflow:auto;direction:ltr;text-align:left;margin:6px 0 0;white-space:pre-wrap}
+/* live */
+.cfg{display:flex;gap:8px;flex-wrap:wrap}
+.cfg label{display:flex;flex-direction:column;font-size:11px;color:var(--mu);gap:2px}
+.cfg select{min-width:84px}
+canvas{display:block;width:100%;background:var(--pa);border:1px solid #1b2433;border-radius:var(--r)}
+.stats{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0}
+.stat{min-width:90px}.stat .v{font-size:17px;color:var(--hi);direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
+.stat .k{font-size:11px;color:var(--mu)}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.gt{font-size:11px;color:var(--mu);margin:2px 2px}
+/* results */
+table.rs{width:100%;border-collapse:collapse;font-size:12px}
+table.rs th{color:var(--mu);font-weight:500;text-align:right;padding:4px 6px;border-bottom:1px solid var(--ln)}
+table.rs td{padding:4px 6px;border-bottom:1px solid #1b2433}
+table.rs tr:hover td{background:#141c28}
+.lg{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;margin-top:4px}
+.lg i{display:inline-block;width:12px;height:3px;vertical-align:middle;margin-inline-end:4px}
+#toast{position:fixed;bottom:12px;left:12px;background:#1b2433;border:1px solid var(--ln);padding:6px 12px;border-radius:var(--r);display:none;max-width:420px}
+</style>
+</head>
+<body>
+<div id="top">
+  <span class="brand">XIAO AUDIO LAB</span>
+  <span class="it" id="stTx"><span class="dot"></span><span>משדר: —</span></span>
+  <span class="it" id="stRx"><span class="dot"></span><span>דונגל: —</span></span>
+  <span class="it num" id="stLink"></span>
+  <span class="it" id="stDemo"></span>
+</div>
+<div id="main">
+  <nav id="side">
+    <a data-s="tests" class="on">בדיקות</a>
+    <a data-s="boards">לוחות וצריבה</a>
+    <a data-s="live">חי</a>
+    <a data-s="results">תוצאות</a>
+    <div class="foot" id="ver"></div>
+  </nav>
+  <div id="view">
+    <section class="scr on" id="s-tests"><div id="tree"></div><div id="det"></div></section>
+    <section class="scr" id="s-boards"><div class="pad"><div id="fwBanner"></div><div class="cards" id="cards"></div>
+      <p class="mu sm">כל לוח נזכר לפי MAC: הכינוי נשמר, והתוצאות מסומנות לפי יחידה. מזוהים לוחות ESP32 עם VID 303A / 2886.</p></div></section>
+    <section class="scr" id="s-live"><div class="pad" id="livePad">
+      <div class="cfg" id="liveCfg"></div>
+      <div class="row sm mu" style="margin-top:6px" id="liveVia"></div>
+      <div class="stats" id="liveStats"></div>
+      <div class="gt">צורת גל ורמה (dBFS)</div>
+      <canvas id="cvWave" height="110"></canvas>
+      <div class="g3" style="margin-top:8px">
+        <div><div class="gt">RSSI · dBm · 60 ש'</div><canvas id="cvRssi" height="110"></canvas></div>
+        <div><div class="gt">אובדן · % · 60 ש'</div><canvas id="cvLoss" height="110"></canvas></div>
+        <div><div class="gt">קצב · kbps · 60 ש'</div><canvas id="cvKbps" height="110"></canvas></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="btnListen">🔊 שמע ברמקולים</button>
+        <button id="btnRec">⏺ הקלט WAV</button>
+        <input id="snapNotes" placeholder="הערות לצילום המצב" style="flex:1;min-width:200px">
+        <button id="btnSnap">שמור כתוצאה חופשית</button>
+      </div>
+      <p class="mu sm">לניסויים מחוץ לרשימה. כל צילום מצב נשמר עם כל ההגדרות. שינוי הגדרה נשלח מיד ללוח (דרך הדונגל כשהקישור אינו USB).</p>
+    </div></section>
+    <section class="scr" id="s-results"><div class="pad">
+      <div class="row">
+        <select id="fStage"></select><select id="fTest"></select><select id="fBoard"></select>
+        <span style="flex:1"></span><a id="csvLink" href="#"><button>⬇ CSV</button></a>
+      </div>
+      <div class="box" style="margin-top:10px">
+        <div class="row sm"><span class="mu">השוואה:</span> מדד <select id="cMetric"></select>
+          <span class="mu">ציר X = ערך הסוויפ של הריצות המסומנות</span></div>
+        <canvas id="cvCmp" height="230" style="margin-top:8px"></canvas>
+        <div class="lg" id="cmpLegend"></div>
+      </div>
+      <table class="rs" style="margin-top:10px"><thead><tr><th></th><th>זמן</th><th>בדיקה</th><th>שלב</th><th>לוח</th><th>צעדים</th><th>הגדרות</th><th></th></tr></thead><tbody id="runsBody"></tbody></table>
+    </div></section>
+  </div>
+</div>
+<audio id="player" preload="none"></audio>
+<div id="toast"></div>
+<script>
+'use strict';
+/* ===== API: every host call lives here (reconcile with src/lab.cs) ===== */
+const api = {
+  async j(method, url, body) {
+    const o = { method, headers: {} };
+    if (body !== undefined) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
+    const r = await fetch(url, o);
+    const t = await r.text();
+    if (!r.ok) throw new Error(url + ' ' + r.status + ' ' + t.slice(0, 200));
+    try { return t ? JSON.parse(t) : {}; } catch (e) { return { text: t }; }
+  },
+  catalog: () => api.j('GET', '/api/catalog'),
+  state: () => api.j('GET', '/api/state'),
+  results: () => api.j('GET', '/api/results'),
+  cmd: (port, line) => api.j('POST', '/api/cmd', { port, line }),
+  nick: (mac, nick) => api.j('POST', '/api/nick', { mac, nick }),
+  flash: (port, role) => api.j('POST', '/api/flash', { port, role }),
+  run: (testId) => api.j('POST', '/api/run', { testId }),
+  stop: () => api.j('POST', '/api/stop', {}),
+  step: (runId, step, fields) => api.j('POST', '/api/step', { runId, step, fields }),
+  done: (testId, done) => api.j('POST', '/api/done', { testId, done }),
+  liveRec: (on) => api.j('POST', '/api/live/rec', { on }),
+  livePcm: (since) => api.j('GET', '/api/live/pcm?since=' + encodeURIComponent(since)),
+  snapshot: (notes) => api.j('POST', '/api/live/snapshot', { notes }),
+  wavUrl: (f) => '/api/wav?f=' + encodeURIComponent(f),
+  csvUrl: () => '/api/export.csv'
+};
+
+/* ===== dictionaries ===== */
+const METRICS = {
+  level_dbfs: ['רמה', 'dBFS'], peak_dbfs: ['פיק', 'dBFS'], floor_dbfs: ['רצפת רעש', 'dBFS'], snr_db: ['SNR', 'dB'],
+  thd_pct: ['THD', '%'], fr: ['תגובת תדר', 'dB מול 1k'], dc: ['DC', 'FS'], clip: ['רוויה', 'דגימות'],
+  kbps: ['קצב', 'kbps'], loss_pct: ['אובדן', '%'], dropouts: ['נפילות', 'פעמים'], dropout_max_ms: ['נפילה ארוכה', 'ms'],
+  jitter_ms: ['ריצוד', 'ms'], rssi_avg: ['RSSI ממוצע', 'dBm'], rssi_min: ['RSSI מינ\'', 'dBm'], rtt_ms: ['RTT', 'ms'],
+  temp_c: ['טמפ\' משדר', '°C'], heap: ['heap', 'KB'], latency_ms: ['השהיה', 'ms']
+};
+const MANUAL = {
+  mA_avg: ['mA ממוצע', 'mA'], mA_peak: ['mA פיק', 'mA'], uA_sleep: ['זרם שינה', 'µA'], V: ['מתח', 'V'], V_sag: ['שקיעת מתח', 'V'],
+  distance_m: ['מרחק', 'm'], obstacle: ['מכשול', 'טקסט'], rating: ['🎧 ציון', '1-5'], notes: ['הערות', 'טקסט']
+};
+const CFG = {
+  link: ['usb', 'udp', 'tcp', 'espnow', 'ble'], rate: [8000, 16000, 22050, 32000, 44100], codec: ['pcm16', 'pcm8', 'ulaw', 'adpcm'],
+  frame_ms: [10, 20, 40, 60], txpwr: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20], cpu: [80, 160, 240],
+  gain: [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30], wifi_ps: ['none', 'min', 'max'], ch: [1,2,3,4,5,6,7,8,9,10,11,12,13],
+  ble_phy: ['1m', '2m'], stream: [0, 1], src: ['mic', 'tone', 'silence'], radio: [0, 1],
+  sleep: ['none', 'light:5', 'light:10', 'deep:5', 'deep:10', 'deep:30'], led: [0, 1]
+};
+const CFG_UNIT = { rate: 'Hz', frame_ms: 'ms', txpwr: 'dBm', cpu: 'MHz', gain: 'dB', ch: '' };
+const LINK_NAME = { usb: 'USB', udp: 'WiFi UDP', tcp: 'WiFi TCP', espnow: 'ESP-NOW', ble: 'BLE' };
+const SIGNAL_NAME = { tone1k: 'טון 1 kHz מהרמקול', sweep: 'סוויפ 100 Hz-8 kHz', silence: 'שקט', clicks: 'קליקים 1/ש\'', speech: 'דיבור (אתה מדבר)', none: 'בלי אות מהמחשב' };
+const STATUS_NAME = { done: 'הסתיים', stopped: 'נעצר', running: 'רץ', snapshot: 'צילום מצב', error: 'שגיאה' };
+const ROLE_NAME = { tx: 'משדר', rx: 'דונגל' };
+const SERIES = ['#5b8def', '#3fb6b0', '#d9a441', '#a07be0', '#c0c8d4', '#d08770', '#7fb0d8', '#b5a46a'];
+
+/* ===== helpers ===== */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const BIDI_RE = /([(0-9A-Za-z°µ][0-9A-Za-z .,:/+=%()°µ→−×'"-]*[0-9A-Za-z%)°+-]|[0-9A-Za-z])/;
+function bidi(s) { return String(s == null ? '' : s).split(BIDI_RE).map((p, i) => i % 2 ? '<bdi>' + esc(p) + '</bdi>' : esc(p)).join(''); }
+const isNum = (v) => typeof v === 'number' && isFinite(v);
+const camel = (k) => k.replace(/_([a-z])/g, (m, c) => c.toUpperCase());
+function pick(o, ...keys) { if (!o) return undefined; for (const k of keys) { if (o[k] !== undefined && o[k] !== null) return o[k]; } return undefined; }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 3500); }
+async function safe(p, what) { try { return await p; } catch (e) { toast((what || 'שגיאה') + ': ' + e.message); return null; } }
+function fmtNum(v, key) {
+  if (v === undefined || v === null || v === '') return '—';
+  if (typeof v === 'string') { const n = Number(v); if (v.trim() !== '' && isFinite(n)) v = n; else return esc(v); }
+  if (!isNum(v)) return esc(JSON.stringify(v));
+  if (key === 'heap') return (v / 1024).toFixed(0);
+  const a = Math.abs(v);
+  const d = a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 3;
+  return (+v.toFixed(d)).toString().replace('-', '−');
+}
+function metricVal(metrics, key) {
+  if (!metrics) return undefined;
+  let v = pick(metrics, key, camel(key));
+  if (v === undefined) {
+    const alias = { snr_db: 'snr', thd_pct: 'thd', loss_pct: 'loss', floor_dbfs: 'floor', level_dbfs: 'level', peak_dbfs: 'peak', temp_c: 'temp' };
+    if (alias[key]) v = metrics[alias[key]];
+    if (v === undefined && key.startsWith('rssi_') && metrics.rssi && typeof metrics.rssi === 'object') v = metrics.rssi[key.slice(5)];
+  }
+  return v;
+}
+function fmtFr(fr) {
+  if (!fr) return '—';
+  let pts = [];
+  if (Array.isArray(fr)) pts = fr.map((p) => Array.isArray(p) ? p : [pick(p, 'hz', 'f', 'freq'), pick(p, 'db', 'dB', 'v')]);
+  else if (typeof fr === 'object') pts = Object.keys(fr).map((k) => [Number(k), fr[k]]);
+  pts = pts.filter((p) => p[0] != null).sort((a, b) => a[0] - b[0]);
+  if (!pts.length) return '—';
+  return '<div class="fr">' + pts.map((p) => (p[0] >= 1000 ? (p[0] / 1000) + 'k' : p[0]) + ': ' + fmtNum(Number(p[1])) ).join(' · ') + '</div>';
+}
+function cfgChip(k, v) {
+  if (k === 'link') return 'link: ' + (LINK_NAME[v] || v);
+  if (k === 'rate') return (v / 1000) + ' kHz';
+  if (k === 'codec') return String(v).toUpperCase();
+  if (k === 'txpwr') return 'TX ' + v + ' dBm';
+  if (k === 'cpu') return 'CPU ' + v + ' MHz';
+  if (k === 'gain') return 'gain +' + v + ' dB';
+  if (k === 'frame_ms') return 'מסגרת ' + v + ' ms';
+  if (k === 'ch') return 'ערוץ ' + v;
+  if (k === 'ble_phy') return 'BLE ' + String(v).toUpperCase();
+  if (k === 'wifi_ps') return 'power-save ' + v;
+  return k + ': ' + v + (CFG_UNIT[k] ? ' ' + CFG_UNIT[k] : '');
+}
+function fmtTime(t) {
+  if (!t) return '—';
+  const d = new Date(t); if (isNaN(d)) return esc(t);
+  const p = (n) => String(n).padStart(2, '0');
+  return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+/* ===== model ===== */
+const S = { cat: { stages: [], tests: [] }, byId: {}, state: null, runs: [], done: {}, sel: null, selRun: {}, screen: 'tests', open: {}, units: {} };
+
+function normRuns(r) {
+  let runs = Array.isArray(r) ? r : (r && (r.runs || r.results || r.items)) || [];
+  if (r && r.done && typeof r.done === 'object') Object.assign(S.done, r.done);
+  return runs.map((x) => ({
+    raw: x,
+    id: pick(x, 'runId', 'id', 'dir', 'path'),
+    testId: pick(x, 'testId', 'test'),
+    time: pick(x, 'time', 'started', 'start', 'ts'),
+    board: pick(x, 'boardNick', 'board', 'nick', 'txNick') || (x.tx && x.tx.nick) || '',
+    status: pick(x, 'status', 'state') || '',
+    sweepKey: pick(x, 'sweepKey') || (x.sweep && x.sweep.key),
+    steps: (pick(x, 'steps') || []).map(normStep)
+  })).sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
+}
+function normStep(s, i) {
+  return {
+    raw: s,
+    i: pick(s, 'step', 'i', 'index') ?? i,
+    value: pick(s, 'value', 'sweepValue', 'x'),
+    cfg: s.cfg || s.config || {},
+    metrics: s.metrics || s.auto || {},
+    fields: s.fields || s.manual || {},
+    wav: pick(s, 'wav', 'file', 'wavFile')
+  };
+}
+function boards() { return (S.state && S.state.boards) || []; }
+function boardBy(role) { return boards().find((b) => (b.role || (b.sta && b.sta.role)) === role); }
+function txInfo() {
+  const tx = boardBy('tx'); if (tx) return { b: tx, sta: tx.sta || {}, via: '' };
+  const rx = boardBy('rx'); const rs = rx && rx.sta;
+  const relayed = rs && (rs.tx || rs.txSta || rs.peerSta);
+  if (relayed) return { b: null, sta: relayed, via: 'דרך הדונגל' };
+  return { b: null, sta: null, via: '' };
+}
+function activeRun() { const r = S.state && S.state.run; return r && (r.active !== false) && pick(r, 'testId', 'test') ? r : null; }
+
+/* ===== nav ===== */
+document.querySelectorAll('#side a').forEach((a) => a.onclick = () => show(a.dataset.s));
+function show(s) {
+  S.screen = s;
+  document.querySelectorAll('#side a').forEach((a) => a.classList.toggle('on', a.dataset.s === s));
+  document.querySelectorAll('.scr').forEach((x) => x.classList.toggle('on', x.id === 's-' + s));
+  if (s === 'results') loadResults().then(renderResults);
+  if (s === 'boards') renderBoards();
+  if (s === 'live') { renderLiveCfg(); drawLive(); }
+  location.hash = s;
+}
+
+/* ===== top bar ===== */
+function renderTop() {
+  const st = S.state || {};
+  const t = txInfo(); const rx = boardBy('rx');
+  const ts = t.sta || {};
+  const txOk = !!(t.b ? t.b.ok !== false : t.sta);
+  const txParts = [t.b ? t.b.nick || t.b.port : '', t.b && t.b.nick ? t.b.port : '', ts.fw ? 'fw ' + ts.fw : (t.b && t.b.fw ? 'fw ' + t.b.fw : ''),
+    ts.link || (ts.cfg && ts.cfg.link) ? (LINK_NAME[ts.link || ts.cfg.link] || ts.link || ts.cfg.link) : '', isNum(ts.tempC) ? fmtNum(ts.tempC) + ' °C' : '', t.via].filter(Boolean);
+  $('stTx').innerHTML = '<span class="dot ' + (txOk ? 'on' : '') + '"></span><span>משדר: ' + (txParts.length ? esc(txParts.join(' · ')) : 'לא מחובר') + '</span>';
+  const rs = (rx && rx.sta) || {};
+  $('stRx').innerHTML = '<span class="dot ' + (rx && rx.ok !== false ? 'on' : '') + '"></span><span>דונגל: ' +
+    (rx ? esc([rx.nick || rx.port, rx.nick ? rx.port : '', rx.fw || rs.fw ? 'fw ' + (rx.fw || rs.fw) : '', rs.peer ? (rs.peer === 'connected' ? 'מחובר למשדר' : rs.peer === 'searching' ? 'מחפש משדר' : 'אין משדר') : ''].filter(Boolean).join(' · ')) : 'לא מחובר') + '</span>';
+  const loss = lossPct(rs);
+  $('stLink').innerHTML = rx ? 'RSSI ' + fmtNum(rs.rssi) + ' dBm · loss ' + fmtNum(loss) + ' % · ' + fmtNum(rs.kbps) + ' kbps · jitter ' + fmtNum(rs.jitterMs) + ' ms' : '';
+  $('stDemo').innerHTML = st.demo ? '<span class="badge">מצב הדגמה</span>' : '';
+  $('ver').textContent = st.version ? 'v' + st.version : '';
+}
+const lossHist = {};
+function lossPct(sta) {
+  if (!sta) return undefined;
+  if (isNum(sta.lossPct)) return sta.lossPct;
+  const rx = sta.rxPkts, lo = sta.lostPkts; if (!isNum(rx) || !isNum(lo)) return undefined;
+  const prev = lossHist.p; lossHist.p = { rx, lo };
+  if (prev && rx >= prev.rx && lo >= prev.lo) { const d = (rx - prev.rx) + (lo - prev.lo); if (d > 0) { lossHist.v = 100 * (lo - prev.lo) / d; return lossHist.v; } return lossHist.v; }
+  return rx + lo > 0 ? 100 * lo / (rx + lo) : 0;
+}
+
+/* ===== tests screen ===== */
+function renderTree() {
+  const el = $('tree'); let h = '';
+  const ar = activeRun(); const arTest = ar && pick(ar, 'testId', 'test');
+  for (const st of S.cat.stages) {
+    const ts = S.cat.tests.filter((t) => String(t.stage) === String(st.id));
+    const dn = ts.filter((t) => S.done[t.id]).length;
+    const open = S.open[st.id] !== false;
+    h += '<div class="stg"><div class="h" data-st="' + esc(st.id) + '">' + (open ? '▾' : '▸') + ' ' + esc(st.id) + ' · <b>' + esc(st.name) + '</b> <span class="num">(' + dn + '/' + ts.length + ')</span></div>';
+    if (open) for (const t of ts) {
+      h += '<div class="ti' + (S.sel === t.id ? ' on' : '') + '" data-t="' + esc(t.id) + '"><span class="ck">' + (S.done[t.id] ? '☑' : '☐') + '</span><span>' + bidi(t.title) + (arTest === t.id ? ' <span class="mu">· רץ</span>' : '') + '</span></div>';
+    }
+    h += '</div>';
+  }
+  el.innerHTML = h;
+  el.querySelectorAll('.h').forEach((x) => x.onclick = () => { S.open[x.dataset.st] = !(S.open[x.dataset.st] !== false); renderTree(); });
+  el.querySelectorAll('.ti').forEach((x) => x.onclick = () => { S.sel = x.dataset.t; renderTree(); renderDetail(); });
+}
+function runsFor(testId) { return S.runs.filter((r) => r.testId === testId); }
+function stepColKey(t, run) { return (t.sweep && t.sweep.key) || (run && run.sweepKey) || null; }
+
+function renderDetail() {
+  const t = S.byId[S.sel]; const el = $('det');
+  if (!t) { el.innerHTML = '<div class="empty">בחר בדיקה מהרשימה.</div>'; return; }
+  const ar = activeRun(); const running = ar && pick(ar, 'testId', 'test') === t.id;
+  const busyOther = ar && !running;
+  const runs = runsFor(t.id);
+  let run = null;
+  if (running) run = normRuns([ar])[0];
+  else { const want = S.selRun[t.id]; run = runs.find((r) => r.id === want) || runs[0] || null; }
+  let h = '<h1>' + bidi(t.title) + '</h1><div class="mu xs ltr" style="text-align:right">' + esc(t.id) + '</div>';
+  h += '<div class="why">' + bidi(t.why) + '</div>';
+  h += '<h2>מה עושים</h2><ol class="setup">' + (t.setup || []).map((s) => '<li>' + bidi(s) + '</li>').join('') + '</ol>';
+  h += '<div class="chips">';
+  for (const k of Object.keys(t.params || {})) h += '<span class="chip">' + esc(cfgChip(k, t.params[k])) + '</span>';
+  if (t.sweep) h += '<span class="chip sw">' + esc(t.sweep.key) + ': ' + esc(t.sweep.values.join(' → ')) + (CFG_UNIT[t.sweep.key] ? ' ' + CFG_UNIT[t.sweep.key] : '') + '</span>';
+  if (t.manual_sweep) h += '<span class="chip sw">צעדים ידניים (' + esc((MANUAL[t.manual_sweep.field] || [t.manual_sweep.field])[0]) + '): ' + esc(t.manual_sweep.values.join(' · ')) + '</span>';
+  h += '<span class="chip">' + esc(t.step_s) + ' ש\' לכל צעד</span><span class="chip">אות: ' + esc(SIGNAL_NAME[t.signal] || t.signal) + '</span></div>';
+  // run controls
+  h += '<div class="row" style="margin:6px 0">';
+  if (running) h += '<button id="bStop">⏹ עצור</button>';
+  else h += '<button class="pri" id="bRun"' + (busyOther ? ' disabled title="בדיקה אחרת רצה"' : '') + '>▶ הרץ</button>';
+  if (running) {
+    const tot = pick(ar, 'total', 'of', 'nSteps') || (t.sweep ? t.sweep.values.length : 1);
+    const cur = pick(ar, 'step', 'cur', 'index') ?? 0;
+    const pct = isNum(ar.pct) ? ar.pct : Math.min(100, 100 * (cur + (isNum(ar.stepPct) ? ar.stepPct / 100 : 0)) / Math.max(1, tot));
+    h += '<span class="num sm">צעד ' + (Math.min(cur + 1, tot)) + '/' + tot + '</span><div class="prog"><i style="width:' + pct.toFixed(0) + '%"></i></div><span class="mu sm">' + esc(pick(ar, 'phase', 'status', 'msg') || '') + '</span>';
+  } else if (runs.length) {
+    h += '<span class="mu sm">ריצה:</span><select id="runSel">' + runs.map((r) => '<option value="' + esc(r.id) + '"' + (run && r.id === run.id ? ' selected' : '') + '>' + esc(fmtTime(r.time)) + (r.board ? ' · ' + esc(r.board) : '') + ' · ' + r.steps.length + ' צעדים</option>').join('') + '</select>';
+  }
+  h += '</div>';
+  if (running && t.signal === 'speech') h += '<div class="prompt">דבר עכשיו, בקול רגיל, את אותו משפט בכל צעד.</div>';
+  if (running && t.manual_sweep) h += '<div class="prompt">צעדים ידניים: כוון את ' + esc((MANUAL[t.manual_sweep.field] || [t.manual_sweep.field])[0]) + ' לפי הטבלה לפני כל צעד.</div>';
+  // step table
+  if (run && run.steps.length) h += stepTable(t, run);
+  else h += '<div class="empty">' + (running ? 'ממתין לצעד הראשון…' : 'עוד לא הורץ.') + '</div>';
+  if (t.manual_sweep && run && !running && run.steps.length < t.manual_sweep.values.length) h += '<div class="mu sm" style="margin-top:6px">לבדיקה עם צעדים ידניים: אם הריצה עשתה צעד אחד, הרץ שוב לכל ערך ובחר את הערך בעמודה. כל ריצה נשמרת בנפרד.</div>';
+  h += '<div class="row" style="margin-top:12px"><label class="row"><input type="checkbox" id="cDone"' + (S.done[t.id] ? ' checked' : '') + '> סמן כבוצע</label></div>';
+  el.innerHTML = h;
+  const bR = $('bRun'); if (bR) bR.onclick = async () => { bR.disabled = true; await safe(api.run(t.id), 'הרצה'); poll(); };
+  const bS = $('bStop'); if (bS) bS.onclick = async () => { await safe(api.stop(), 'עצירה'); poll(); };
+  const rs = $('runSel'); if (rs) rs.onchange = () => { S.selRun[t.id] = rs.value; renderDetail(); };
+  $('cDone').onchange = async (e) => { S.done[t.id] = e.target.checked; renderTree(); await safe(api.done(t.id, e.target.checked), 'סימון'); };
+  wireStepTable(el, t, run);
+}
+function stepTable(t, run) {
+  const ar = activeRun(); const curStep = ar && pick(ar, 'step', 'cur');
+  const sk = stepColKey(t, run);
+  const ms = t.manual_sweep;
+  const manual = (t.manual || []).filter((m) => m !== 'rating' && m !== 'notes');
+  const hasRating = true; // listening score is offered on every step
+  const hasNotes = (t.manual || []).includes('notes') || !!ms;
+  let h = '<table class="st"><thead><tr><th>#</th>';
+  if (sk) h += '<th>' + esc(sk) + (CFG_UNIT[sk] ? '<span class="u">' + CFG_UNIT[sk] + '</span>' : '') + '</th>';
+  for (const m of t.metrics) h += '<th>' + esc((METRICS[m] || [m])[0]) + '<span class="u">' + esc(S.units[m] || (METRICS[m] || ['', ''])[1]) + '</span></th>';
+  for (const m of manual) h += '<th>' + esc((MANUAL[m] || [m])[0]) + ' ✎<span class="u">' + esc((MANUAL[m] || ['', ''])[1]) + '</span></th>';
+  if (hasRating) h += '<th>🎧 1-5</th>';
+  if (hasNotes) h += '<th>הערות ✎</th>';
+  h += '</tr></thead><tbody>';
+  run.steps.forEach((s, idx) => {
+    h += '<tr' + (curStep === s.i && ar ? ' class="cur"' : '') + ' data-step="' + esc(s.i) + '"><td class="n mu">' + (idx + 1) + '</td>';
+    if (sk) h += '<td class="n">' + fmtNum(s.value !== undefined ? s.value : s.cfg[sk]) + '</td>';
+    for (const m of t.metrics) h += m === 'fr' ? '<td>' + fmtFr(metricVal(s.metrics, 'fr')) + '</td>' : '<td class="n">' + fmtNum(metricVal(s.metrics, m), m) + '</td>';
+    for (const m of manual) {
+      let v = s.fields[m]; if (v === undefined || v === null) v = '';
+      const dl = ms && ms.field === m ? ' list="dl-' + esc(m) + '" placeholder="' + esc(ms.values[idx] !== undefined ? ms.values[idx] : '') + '"' : '';
+      const txt = m === 'obstacle';
+      h += '<td><input data-f="' + m + '" value="' + esc(v) + '"' + (txt ? ' class="w"' : ' inputmode="decimal" class="num"') + dl + '></td>';
+    }
+    if (hasRating) {
+      const r = s.fields.rating;
+      h += '<td style="white-space:nowrap">' + (s.wav ? '<button class="xs" data-play="' + esc(s.wav) + '" title="נגן את ההקלטה של הצעד">▶</button> ' : '') +
+        '<select data-f="rating"><option value=""></option>' + [1, 2, 3, 4, 5].map((n) => '<option' + (String(r) === String(n) ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></td>';
+    }
+    if (hasNotes) {
+      let v = s.fields.notes; if (v == null) v = '';
+      const dl = ms && ms.field === 'notes' ? ' list="dl-notes" placeholder="' + esc(ms.values[idx] !== undefined ? ms.values[idx] : '') + '"' : '';
+      h += '<td><input class="w" data-f="notes" value="' + esc(v) + '"' + dl + '></td>';
+    }
+    h += '</tr>';
+  });
+  h += '</tbody></table>';
+  if (ms) h += '<datalist id="dl-' + esc(ms.field) + '">' + ms.values.map((v) => '<option value="' + esc(v) + '">').join('') + '</datalist>';
+  return h;
+}
+function wireStepTable(el, t, run) {
+  if (!run) return;
+  el.querySelectorAll('table.st tr[data-step]').forEach((tr) => {
+    const step = tr.dataset.step; const stepN = isFinite(Number(step)) ? Number(step) : step;
+    tr.querySelectorAll('[data-f]').forEach((inp) => {
+      const save = async () => {
+        const f = inp.dataset.f; let v = inp.value.trim();
+        if (inp.placeholder && v === '' && document.activeElement !== inp) return;
+        if (v !== '' && f !== 'notes' && f !== 'obstacle' && isFinite(Number(v))) v = Number(v);
+        const s = run.steps.find((x) => String(x.i) === String(step)); if (s) s.fields[f] = v;
+        const ok = await safe(api.step(run.id, stepN, { [f]: v }), 'שמירה');
+        if (ok) inp.style.borderColor = '#3d5a8a', setTimeout(() => inp.style.borderColor = '', 600);
+      };
+      inp.addEventListener('change', save);
+      if (inp.tagName === 'INPUT' && inp.placeholder) inp.addEventListener('dblclick', () => { if (!inp.value) { inp.value = inp.placeholder; save(); } });
+    });
+    tr.querySelectorAll('[data-play]').forEach((b) => b.onclick = () => { const p = $('player'); p.src = api.wavUrl(b.dataset.play); p.play().catch((e) => toast('נגינה: ' + e.message)); });
+  });
+}
+
+/* ===== boards screen ===== */
+let flashLogOpen = {};
+function renderBoards() {
+  const st = S.state || {}; const bs = boards();
+  const exp = st.fwExpected;
+  const mism = bs.filter((b) => (b.fw || (b.sta && b.sta.fw)) && exp && (b.fw || b.sta.fw) !== exp);
+  $('fwBanner').innerHTML = mism.length ? '<div class="banner">גרסת firmware שונה מהגרסה של התוכנה (' + esc(exp) + ') בלוחות: ' + esc(mism.map((b) => b.nick || b.port).join(', ') + '. צרוב מחדש באותו תפקיד.') + '</div>' : '';
+  const fl = st.flash || null;
+  const flashes = Array.isArray(fl) ? fl : fl ? [fl] : [];
+  if (!bs.length) { $('cards').innerHTML = '<div class="empty">לא נמצאו לוחות. חבר XIAO ESP32-S3 בכבל USB עם נתונים.</div>'; return; }
+  // keep nick inputs being edited
+  const editing = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.nick;
+  if (editing) return;
+  let h = '';
+  for (const b of bs) {
+    const sta = b.sta || {};
+    const role = b.role || sta.role || '';
+    const fw = b.fw || sta.fw || '';
+    const known = !!(fw || role);
+    const model = b.model === 'S3 Sense' ? '<bdi>XIAO ESP32-S3 <b>Sense</b></bdi>' : b.model === 'S3' ? '<bdi>XIAO ESP32-S3</bdi>' : 'ESP32 ' + (known ? '' : 'לא מזוהה (בלי firmware שלנו)');
+    const f = flashes.find((x) => x && x.port === b.port);
+    h += '<div class="card' + (known ? '' : ' unk') + '"><div class="t"><span class="dot ' + (b.ok === false ? '' : known ? 'on' : 'wa') + '"></span><span class="ltr">' + esc(b.port) + '</span> · ' + model + '</div>';
+    h += '<div class="meta">MAC <span class="ltr">' + esc(b.mac || sta.mac || '—') + '</span> · fw <span class="ltr">' + esc(fw || '—') + '</span> · תפקיד: <b>' + esc(ROLE_NAME[role] || role || '—') + '</b>' +
+      (sta.link || (sta.cfg && sta.cfg.link) ? ' · ' + esc(LINK_NAME[sta.link || sta.cfg.link] || '') : '') + (isNum(sta.tempC) ? ' · <span class="num">' + fmtNum(sta.tempC) + ' °C</span>' : '') + (isNum(sta.heap) ? ' · heap <span class="num">' + fmtNum(sta.heap, 'heap') + ' KB</span>' : '') + '</div>';
+    h += '<div class="row sm">כינוי <input data-nick="' + esc(b.mac || '') + '" value="' + esc(b.nick || '') + '" style="width:140px"' + (b.mac ? '' : ' disabled') + '></div>';
+    h += '<div class="row" style="margin-top:8px"><button data-fl="tx" data-port="' + esc(b.port) + '"' + (role === 'tx' ? ' class="pri"' : '') + '>צרוב כמשדר</button><button data-fl="rx" data-port="' + esc(b.port) + '"' + (role === 'rx' ? ' class="pri"' : '') + '>צרוב כדונגל</button>' +
+      (known ? '<button data-sw="' + (role === 'tx' ? 'rx' : 'tx') + '" data-port="' + esc(b.port) + '">החלף תפקיד</button>' : '') + '</div>';
+    if (f) {
+      const pct = isNum(f.pct) ? f.pct : 0; const log = Array.isArray(f.log) ? f.log.join('\n') : (f.log || '');
+      h += '<div class="row sm" style="margin-top:8px"><span>צריבה…</span><span class="num">' + pct.toFixed(0) + '%</span><div class="prog"><i style="width:' + pct + '%"></i></div><a data-log="' + esc(b.port) + '">לוג ' + (flashLogOpen[b.port] ? '▾' : '◂') + '</a></div>';
+      if (flashLogOpen[b.port]) h += '<pre class="log">' + esc(log) + '</pre>';
+    }
+    const lg = b.log || [];
+    if (lg.length) h += '<details style="margin-top:6px"><summary class="mu sm">הודעות מהלוח (' + lg.length + ')</summary><pre class="log">' + esc(lg.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join('\n')) + '</pre></details>';
+    h += '</div>';
+  }
+  const openDet = [...document.querySelectorAll('#cards details')].map((d, i) => d.open ? i : -1).filter((i) => i >= 0);
+  $('cards').innerHTML = h;
+  document.querySelectorAll('#cards details').forEach((d, i) => { if (openDet.includes(i)) d.open = true; });
+  document.querySelectorAll('[data-nick]').forEach((i) => i.onchange = async () => { await safe(api.nick(i.dataset.nick, i.value.trim()), 'כינוי'); poll(); });
+  document.querySelectorAll('[data-fl]').forEach((x) => x.onclick = async () => {
+    if (!confirm('לצרוב את ' + x.dataset.port + ' כ' + ROLE_NAME[x.dataset.fl] + '?')) return;
+    flashLogOpen[x.dataset.port] = true; await safe(api.flash(x.dataset.port, x.dataset.fl), 'צריבה'); poll();
+  });
+  document.querySelectorAll('[data-sw]').forEach((x) => x.onclick = async () => {
+    await safe(api.cmd(x.dataset.port, 'role ' + x.dataset.sw), 'תפקיד'); await safe(api.cmd(x.dataset.port, 'save'), 'שמירה');
+    await safe(api.cmd(x.dataset.port, 'reboot'), 'אתחול'); toast('התפקיד הוחלף, הלוח מאתחל'); poll();
+  });
+  document.querySelectorAll('[data-log]').forEach((x) => x.onclick = () => { flashLogOpen[x.dataset.log] = !flashLogOpen[x.dataset.log]; renderBoards(); });
+}
+
+/* ===== live screen ===== */
+const hist = { rssi: [], loss: [], kbps: [] }; // [tMs, v]
+function pushHist() {
+  const rx = boardBy('rx'); const rs = rx && rx.sta; if (!rs) return;
+  const now = Date.now();
+  const add = (k, v) => { if (isNum(v)) { hist[k].push([now, v]); while (hist[k].length && now - hist[k][0][0] > 60000) hist[k].shift(); } };
+  add('rssi', rs.rssi); add('loss', S.lastLoss); add('kbps', rs.kbps);
+}
+function liveCfgNow() { const t = txInfo(); return (t.sta && t.sta.cfg) || {}; }
+function renderLiveCfg() {
+  const cfg = liveCfgNow();
+  if (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.ck) return;
+  let h = '';
+  for (const k of Object.keys(CFG)) {
+    const cur = cfg[k];
+    const vals = CFG[k].slice(); if (cur !== undefined && !vals.map(String).includes(String(cur))) vals.push(cur);
+    h += '<label>' + esc(k) + (CFG_UNIT[k] ? ' (' + CFG_UNIT[k] + ')' : '') + '<select data-ck="' + k + '">' + (cur === undefined ? '<option value="">—</option>' : '') +
+      vals.map((v) => '<option value="' + esc(v) + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + esc(k === 'link' ? (LINK_NAME[v] || v) : v) + '</option>').join('') + '</select></label>';
+  }
+  $('liveCfg').innerHTML = h;
+  document.querySelectorAll('[data-ck]').forEach((s) => s.onchange = () => sendCfg(s.dataset.ck, s.value));
+  const t = txInfo(); const rx = boardBy('rx');
+  const link = cfg.link || (t.sta && t.sta.link);
+  $('liveVia').textContent = (link && link !== 'usb' && rx) ? 'הגדרות נשלחות למשדר דרך הדונגל (' + rx.port + ').' : t.b ? 'הגדרות נשלחות ישירות למשדר (' + t.b.port + ').' : 'אין משדר מחובר.';
+}
+async function sendCfg(k, v) {
+  const t = txInfo(); const rx = boardBy('rx'); const cfg = liveCfgNow();
+  const link = cfg.link || (t.sta && t.sta.link) || 'usb';
+  const viaRx = rx && (link !== 'usb' || !t.b);
+  if (viaRx) {
+    await safe(api.cmd(rx.port, 'tx set ' + k + ' ' + v), 'שליחה'); await safe(api.cmd(rx.port, 'tx apply'), 'שליחה');
+    if (k === 'link' || k === 'ch' || k === 'ble_phy') { // coordinated switch: TX first, then the dongle follows
+      await new Promise((r) => setTimeout(r, 800));
+      await safe(api.cmd(rx.port, 'set ' + k + ' ' + v), 'דונגל'); await safe(api.cmd(rx.port, 'apply'), 'דונגל');
+    }
+  } else if (t.b) {
+    await safe(api.cmd(t.b.port, 'set ' + k + ' ' + v), 'שליחה'); await safe(api.cmd(t.b.port, 'apply'), 'שליחה');
+    if (rx && (k === 'link' || k === 'ch' || k === 'ble_phy')) { await safe(api.cmd(rx.port, 'set ' + k + ' ' + v), 'דונגל'); await safe(api.cmd(rx.port, 'apply'), 'דונגל'); }
+  } else { toast('אין לוח לשלוח אליו'); return; }
+  toast(k + ' = ' + v + ' נשלח');
+}
+function renderLiveStats() {
+  const rx = boardBy('rx'); const rs = (rx && rx.sta) || {}; const ts = txInfo().sta || {};
+  const items = [['RSSI', rs.rssi, 'dBm'], ['אובדן', S.lastLoss, '%'], ['קצב', rs.kbps, 'kbps'], ['ריצוד', rs.jitterMs, 'ms'], ['RTT', rs.rttMs, 'ms'],
+    ['רמה', L.rms, 'dBFS'], ['פיק', L.peak, 'dBFS'], ['טמפ\' משדר', ts.tempC, '°C'], ['CPU', ts.cpuMhz, 'MHz'], ['heap משדר', isNum(ts.heap) ? ts.heap / 1024 : undefined, 'KB']];
+  $('liveStats').innerHTML = items.map((x) => '<div class="stat"><div class="v">' + fmtNum(x[1]) + ' <span class="xs mu">' + x[2] + '</span></div><div class="k">' + x[0] + '</div></div>').join('');
+  $('btnRec').textContent = (S.state && S.state.live && S.state.live.rec) ? '⏹ עצור הקלטה' : '⏺ הקלט WAV';
+}
+function sizeCanvas(c) {
+  const dpr = window.devicePixelRatio || 1; const w = c.clientWidth || 300; const h = parseInt(c.getAttribute('height'), 10);
+  if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.style.height = h + 'px'; }
+  c._h = h; const g = c.getContext('2d'); g.setTransform(c.width / w, 0, 0, c.width / w, 0, 0); g.direction = 'ltr'; return [g, w, h];
+}
+function drawSeries(c, pts, unit) {
+  const [g, w, h] = sizeCanvas(c); g.clearRect(0, 0, w, h);
+  const now = Date.now(); const L0 = 34, R0 = 6, T0 = 8, B0 = 16;
+  g.font = '10px system-ui'; g.fillStyle = '#6c7b90'; g.strokeStyle = '#1e293a'; g.lineWidth = 1;
+  if (!pts.length) { g.fillText('אין נתונים', w / 2 - 20, h / 2); return; }
+  let lo = Math.min(...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1]));
+  if (hi - lo < 1) { hi += 0.5; lo -= 0.5; }
+  const nonneg = lo >= 0; const pad = (hi - lo) * 0.1; lo -= pad; hi += pad; if (nonneg && lo < 0) lo = 0;
+  const X = (t) => L0 + (w - L0 - R0) * (1 - (now - t) / 60000), Y = (v) => T0 + (h - T0 - B0) * (1 - (v - lo) / (hi - lo));
+  g.textAlign = 'right';
+  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3; const y = Y(v); g.beginPath(); g.moveTo(L0, y); g.lineTo(w - R0, y); g.stroke(); g.fillText(fmtNum(v).replace('−', '-'), L0 - 4, y + 3); }
+  g.textAlign = 'center'; for (const s of [60, 30, 0]) g.fillText(s ? '-' + s + 's' : '0', X(now - s * 1000), h - 3);
+  g.strokeStyle = SERIES[0]; g.lineWidth = 1.5; g.beginPath();
+  pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke();
+  g.textAlign = 'left'; g.fillStyle = '#cfd8e3'; g.fillText(fmtNum(pts[pts.length - 1][1]).replace('−', '-') + ' ' + unit, L0 + 4, T0 + 8);
+}
+const L = { buf: new Float32Array(0), rate: 16000, since: 0, rms: undefined, peak: undefined, listen: false, ac: null, t: 0, busy: false };
+function pcmFromAny(x) {
+  if (!x) return null;
+  if (Array.isArray(x)) return Int16Array.from(x);
+  if (typeof x === 'string') { const b = atob(x); const n = b.length >> 1; const a = new Int16Array(n); for (let i = 0; i < n; i++) { const v = b.charCodeAt(2 * i) | (b.charCodeAt(2 * i + 1) << 8); a[i] = v > 32767 ? v - 65536 : v; } return a; }
+  return null;
+}
+async function pullPcm() {
+  if (L.busy) return; L.busy = true;
+  try {
+    const r = await api.livePcm(L.since);
+    if (!r) return;
+    const nx = pick(r, 'next', 'seq', 'since', 'n'); if (nx !== undefined) L.since = nx;
+    if (isNum(r.rate)) L.rate = r.rate;
+    let chunks = r.chunks || r.pcm || r.data || r.samples || [];
+    if (!Array.isArray(chunks) || (chunks.length && typeof chunks[0] === 'number')) chunks = [chunks];
+    for (const c of chunks) {
+      const a = pcmFromAny(c && typeof c === 'object' && !Array.isArray(c) ? pick(c, 'pcm', 'data', 'b64', 'samples') : c);
+      if (c && isNum(c.rate)) L.rate = c.rate;
+      if (!a || !a.length) continue;
+      const f = new Float32Array(a.length); for (let i = 0; i < a.length; i++) f[i] = a[i] / 32768;
+      const keep = Math.min(L.rate * 2, L.buf.length + f.length); const nb = new Float32Array(keep);
+      const old = L.buf.subarray(Math.max(0, L.buf.length - (keep - f.length))); nb.set(old, 0); nb.set(f.subarray(Math.max(0, f.length - keep)), old.length); L.buf = nb;
+      if (L.listen) playChunk(f);
+      let s = 0, p = 0; for (const v of f) { s += v * v; const av = Math.abs(v); if (av > p) p = av; }
+      L.rms = 10 * Math.log10(s / f.length + 1e-12); L.peak = 20 * Math.log10(p + 1e-9);
+    }
+  } catch (e) { /* host may not stream yet */ } finally { L.busy = false; }
+}
+function playChunk(f) {
+  if (!L.ac) return;
+  const b = L.ac.createBuffer(1, f.length, L.rate); b.copyToChannel(f, 0);
+  const s = L.ac.createBufferSource(); s.buffer = b; s.connect(L.ac.destination);
+  const now = L.ac.currentTime; if (L.t < now + 0.05 || L.t > now + 1.0) L.t = now + 0.15;
+  s.start(L.t); L.t += b.duration;
+}
+function drawWave() {
+  const c = $('cvWave'); const [g, w, h] = sizeCanvas(c); g.clearRect(0, 0, w, h);
+  const vu = 46; const W = w - vu - 8;
+  g.strokeStyle = '#1e293a'; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(W, h / 2); g.stroke();
+  const n = Math.min(L.buf.length, Math.round(L.rate * 0.08)); const a = L.buf.subarray(L.buf.length - n);
+  if (n) {
+    g.strokeStyle = SERIES[0]; g.lineWidth = 1; g.beginPath();
+    const step = n / W;
+    for (let x = 0; x < W; x++) { let mn = 1, mx = -1; const s0 = Math.floor(x * step), s1 = Math.max(s0 + 1, Math.floor((x + 1) * step)); for (let i = s0; i < s1 && i < n; i++) { const v = a[i]; if (v < mn) mn = v; if (v > mx) mx = v; } if (mn > mx) continue; g.moveTo(x + .5, h / 2 - mx * h / 2); g.lineTo(x + .5, h / 2 - mn * h / 2 + .5); }
+    g.stroke();
+  } else { g.fillStyle = '#6c7b90'; g.font = '11px system-ui'; g.fillText('אין אודיו חי', W / 2 - 30, h / 2 - 6); }
+  // VU (scale -60..0 dBFS)
+  const x0 = w - vu; g.fillStyle = '#0f151f'; g.fillRect(x0, 4, 14, h - 8);
+  const Yd = (d) => 4 + (h - 8) * (Math.min(0, Math.max(-60, d)) / -60);
+  if (isNum(L.rms)) { g.fillStyle = '#4a6fa8'; g.fillRect(x0, Yd(L.rms), 14, h - 4 - Yd(L.rms)); }
+  if (isNum(L.peak)) { g.fillStyle = '#c0c8d4'; g.fillRect(x0, Yd(L.peak), 14, 2); }
+  g.fillStyle = '#6c7b90'; g.font = '9px system-ui'; g.textAlign = 'left';
+  for (const d of [0, -20, -40, -60]) g.fillText(String(d), x0 + 17, Yd(d) + 3);
+}
+function drawLive() {
+  if (S.screen !== 'live') return;
+  drawWave(); drawSeries($('cvRssi'), hist.rssi, 'dBm'); drawSeries($('cvLoss'), hist.loss, '%'); drawSeries($('cvKbps'), hist.kbps, 'kbps'); renderLiveStats();
+}
+$('btnListen').onclick = () => {
+  L.listen = !L.listen;
+  if (L.listen && !L.ac) { try { L.ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { toast('WebAudio לא זמין'); L.listen = false; } }
+  if (L.ac && L.ac.state === 'suspended') L.ac.resume();
+  $('btnListen').textContent = L.listen ? '🔇 הפסק שמיעה' : '🔊 שמע ברמקולים';
+};
+$('btnRec').onclick = async () => { const on = !(S.state && S.state.live && S.state.live.rec); await safe(api.liveRec(on), 'הקלטה'); toast(on ? 'מקליט' : 'ההקלטה נשמרה'); poll(); };
+$('btnSnap').onclick = async () => { const r = await safe(api.snapshot($('snapNotes').value), 'צילום מצב'); if (r) { $('snapNotes').value = ''; toast('נשמר כתוצאה חופשית'); } };
+
+/* ===== results screen ===== */
+async function loadResults() { const r = await safe(api.results(), 'תוצאות'); if (r) S.runs = normRuns(r); }
+function renderResults() {
+  const fs = $('fStage'), ft = $('fTest'), fb = $('fBoard');
+  const keep = [fs.value, ft.value, fb.value];
+  fs.innerHTML = '<option value="">כל השלבים</option>' + S.cat.stages.map((s) => '<option value="' + esc(s.id) + '">' + esc(s.id + ' · ' + s.name) + '</option>').join('');
+  const testIds = [...new Set(S.runs.map((r) => r.testId))];
+  ft.innerHTML = '<option value="">כל הבדיקות</option>' + testIds.map((id) => '<option value="' + esc(id) + '">' + esc(S.byId[id] ? S.byId[id].title : id) + '</option>').join('');
+  const bds = [...new Set(S.runs.map((r) => r.board).filter(Boolean))];
+  fb.innerHTML = '<option value="">כל הלוחות</option>' + bds.map((b) => '<option>' + esc(b) + '</option>').join('');
+  fs.value = keep[0]; ft.value = testIds.includes(keep[1]) ? keep[1] : ''; fb.value = bds.includes(keep[2]) ? keep[2] : '';
+  const rows = S.runs.filter((r) => {
+    const t = S.byId[r.testId];
+    if (fs.value && (!t || String(t.stage) !== fs.value)) return false;
+    if (ft.value && r.testId !== ft.value) return false;
+    if (fb.value && r.board !== fb.value) return false;
+    return true;
+  });
+  S.cmpSel = S.cmpSel || {};
+  $('runsBody').innerHTML = rows.length ? rows.map((r) => {
+    const t = S.byId[r.testId];
+    const cfg = (r.steps[0] && r.steps[0].cfg) || (t && t.params) || {};
+    const swk = stepColKey(t || {}, r); const cs = ['link', 'codec', 'rate', 'txpwr'].filter((k) => cfg[k] !== undefined && k !== swk).map((k) => cfgChip(k, cfg[k])).concat(swk ? ['סוויפ ' + swk] : []).join(' · ');
+    return '<tr><td><input type="checkbox" data-cmp="' + esc(r.id) + '"' + (S.cmpSel[r.id] ? ' checked' : '') + '></td><td class="num">' + esc(fmtTime(r.time)) + '</td><td><a data-open="' + esc(r.id) + '">' + bidi(t ? t.title : (r.testId || 'תוצאה חופשית')) + '</a></td><td>' + esc(t ? t.stage : '—') +
+      '</td><td>' + esc(r.board || '—') + '</td><td class="num">' + r.steps.length + '</td><td class="mu">' + esc(cs) + '</td><td class="mu">' + esc(STATUS_NAME[r.status] || r.status) + '</td></tr>';
+  }).join('') : '<tr><td colspan="8" class="empty">אין תוצאות.</td></tr>';
+  document.querySelectorAll('[data-cmp]').forEach((c) => c.onchange = () => { S.cmpSel[c.dataset.cmp] = c.checked; renderCmpMetrics(); drawCompare(); });
+  document.querySelectorAll('[data-open]').forEach((a) => a.onclick = () => { const r = S.runs.find((x) => String(x.id) === a.dataset.open); if (!r || !S.byId[r.testId]) return; S.sel = r.testId; S.selRun[r.testId] = r.id; show('tests'); renderTree(); renderDetail(); });
+  [fs, ft, fb].forEach((x) => x.onchange = renderResults);
+  $('csvLink').href = api.csvUrl();
+  renderCmpMetrics(); drawCompare();
+}
+function cmpRuns() { return S.runs.filter((r) => S.cmpSel && S.cmpSel[r.id]); }
+function renderCmpMetrics() {
+  const sel = $('cMetric'); const keep = sel.value; const ks = new Set();
+  for (const r of cmpRuns()) for (const s of r.steps) for (const k of Object.keys(s.metrics || {})) if (k !== 'fr' && isNum(Number(s.metrics[k]))) ks.add(k);
+  for (const r of cmpRuns()) for (const s of r.steps) for (const k of Object.keys(s.fields || {})) if (k !== 'notes' && k !== 'obstacle' && s.fields[k] !== '' && isFinite(Number(s.fields[k]))) ks.add('f:' + k);
+  const list = [...ks];
+  sel.innerHTML = list.length ? list.map((k) => { const m = k.startsWith('f:') ? MANUAL[k.slice(2)] : METRICS[k]; return '<option value="' + esc(k) + '">' + esc((m ? m[0] + ' (' + m[1] + ')' : k)) + '</option>'; }).join('') : '<option value="">סמן ריצות בטבלה</option>';
+  if (list.includes(keep)) sel.value = keep;
+  sel.onchange = drawCompare;
+}
+function drawCompare() {
+  const c = $('cvCmp'); const [g, w, h] = sizeCanvas(c); g.clearRect(0, 0, w, h);
+  const key = $('cMetric').value; const runs = cmpRuns();
+  g.font = '11px system-ui'; g.fillStyle = '#6c7b90';
+  if (!key || !runs.length) { g.textAlign = 'center'; g.fillText('סמן ריצות בטבלה ובחר מדד', w / 2, h / 2); $('cmpLegend').innerHTML = ''; return; }
+  const get = (s) => key.startsWith('f:') ? Number(s.fields[key.slice(2)]) : Number(metricVal(s.metrics, key));
+  const series = runs.map((r) => {
+    const t = S.byId[r.testId]; const sk = stepColKey(t || {}, r); const ms = t && t.manual_sweep;
+    return { r, pts: r.steps.map((s, i) => {
+      let x = s.value !== undefined ? s.value : sk ? s.cfg[sk] : undefined;
+      if (x === undefined && ms) x = s.fields[ms.field] !== undefined && s.fields[ms.field] !== '' ? s.fields[ms.field] : undefined;
+      if (x === undefined) x = i + 1;
+      return [x, get(s)];
+    }).filter((p) => isNum(p[1])) };
+  });
+  const xs = []; for (const s of series) for (const p of s.pts) if (!xs.map(String).includes(String(p[0]))) xs.push(p[0]);
+  const numeric = xs.every((x) => isFinite(Number(x)));
+  if (numeric) xs.sort((a, b) => Number(a) - Number(b));
+  const ys = series.flatMap((s) => s.pts.map((p) => p[1]));
+  if (!ys.length) { g.textAlign = 'center'; g.fillText('אין ערכים למדד הזה', w / 2, h / 2); return; }
+  let lo = Math.min(...ys), hi = Math.max(...ys); if (hi - lo < 1e-9) { hi += 1; lo -= 1; } const nn = lo >= 0; const pd = (hi - lo) * 0.08; lo -= pd; hi += pd; if (nn && lo < 0) lo = 0;
+  const L0 = 48, R0 = 14, T0 = 22, B0 = 24;
+  const xMin = numeric ? Number(xs[0]) : 0, xMax = numeric ? Number(xs[xs.length - 1]) : xs.length - 1;
+  const X = (x) => { const v = numeric ? Number(x) : xs.map(String).indexOf(String(x)); return L0 + (w - L0 - R0) * (xMax === xMin ? 0.5 : (v - xMin) / (xMax - xMin)); };
+  const Y = (v) => T0 + (h - T0 - B0) * (1 - (v - lo) / (hi - lo));
+  g.strokeStyle = '#1e293a'; g.lineWidth = 1; g.textAlign = 'right';
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4; g.beginPath(); g.moveTo(L0, Y(v)); g.lineTo(w - R0, Y(v)); g.stroke(); g.fillText(fmtNum(v).replace('−', '-'), L0 - 5, Y(v) + 4); }
+  g.textAlign = 'center'; for (const x of xs) g.fillText(String(x), X(x), h - 7);
+  const m = key.startsWith('f:') ? MANUAL[key.slice(2)] : METRICS[key];
+  g.textAlign = 'left'; g.fillText(m ? m[1] : '', 4, 11);
+  const xk = [...new Set(series.map((s) => stepColKey(S.byId[s.r.testId] || {}, s.r) || (S.byId[s.r.testId] && S.byId[s.r.testId].manual_sweep && S.byId[s.r.testId].manual_sweep.field) || '#'))].join(' / ');
+  g.textAlign = 'right'; g.fillText('X: ' + xk, w - R0, 11);
+  series.forEach((s, i) => {
+    const pts = s.pts.slice().sort((a, b) => X(a[0]) - X(b[0]));
+    g.strokeStyle = g.fillStyle = SERIES[i % SERIES.length]; g.lineWidth = 1.6; g.beginPath();
+    pts.forEach((p, j) => j ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke();
+    for (const p of pts) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 2.6, 0, 7); g.fill(); }
+  });
+  $('cmpLegend').innerHTML = series.map((s, i) => { const t = S.byId[s.r.testId]; return '<span><i style="background:' + SERIES[i % SERIES.length] + '"></i>' + esc((t ? t.id : s.r.testId || '') + ' · ' + fmtTime(s.r.time) + (s.r.board ? ' · ' + s.r.board : '')) + '</span>'; }).join('');
+}
+
+/* ===== polling ===== */
+let lastRunKey = '';
+async function poll() {
+  let st;
+  try { st = await api.state(); } catch (e) { $('stTx').innerHTML = '<span class="dot"></span><span>אין חיבור לתוכנה (127.0.0.1)</span>'; return; }
+  S.state = st || {};
+  if (S.state.done && typeof S.state.done === 'object') Object.assign(S.done, S.state.done);
+  if (S.state.units && typeof S.state.units === 'object') S.units = S.state.units;
+  const rx = boardBy('rx'); S.lastLoss = lossPct(rx && rx.sta);
+  pushHist(); renderTop();
+  const ar = activeRun();
+  const key = ar ? JSON.stringify([pick(ar, 'testId', 'test'), pick(ar, 'step'), (ar.steps || []).length, pick(ar, 'phase', 'status'), Math.round(ar.pct || 0)]) : '';
+  if (key !== lastRunKey) {
+    const ended = lastRunKey && !ar; lastRunKey = key;
+    if (ended) await loadResults();
+    if (S.screen === 'tests') { renderTree(); const ae = document.activeElement; if (!(ae && ae.closest && ae.closest('table.st'))) renderDetail(); }
+  }
+  if (S.screen === 'boards') renderBoards();
+  if (S.screen === 'live') renderLiveCfg();
+}
+async function init() {
+  const cat = await safe(api.catalog(), 'קטלוג');
+  if (cat) { S.cat = { stages: cat.stages || [], tests: cat.tests || [] }; for (const t of S.cat.tests) S.byId[t.id] = t; }
+  await loadResults();
+  S.sel = S.cat.tests.length ? S.cat.tests[0].id : null;
+  renderTree(); renderDetail();
+  await poll();
+  const h = location.hash.slice(1); if (['tests', 'boards', 'live', 'results'].includes(h)) show(h);
+  window.addEventListener('hashchange', () => { const x = location.hash.slice(1); if (x !== S.screen && ['tests', 'boards', 'live', 'results'].includes(x)) show(x); });
+  setInterval(poll, 1000);
+  setInterval(() => { if (S.screen === 'live' || L.listen) pullPcm(); }, 200);
+  setInterval(drawLive, 250);
+  window.addEventListener('resize', () => { drawLive(); if (S.screen === 'results') drawCompare(); });
+}
+init();
+</script>
+</body>
+</html>
