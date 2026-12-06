@@ -584,7 +584,7 @@ static void espnowStart() {
   esp_now_register_recv_cb(espnowRecv);
   curLink = L_ESPNOW;
   espnowAddPeer(BCAST);
-  if (peerKnown) espnowAddPeer(peerMac);
+  peerKnown = false;   // a MAC learned on WiFi/BLE (AP BSSID / BLE addr) is not the peer's ESP-NOW (STA) MAC: re-learn
 }
 
 // WiFi UDP/TCP: RX = SoftAP + listeners, TX = STA
@@ -645,7 +645,7 @@ static void tcpFrames() {                         // u16 LE length + radio packe
 
 static void wifiPoll() {
   if (role == R_TX && WiFi.status() != WL_CONNECTED) {
-    sockClose(tcpS);
+    if (tcpS >= 0) { xSemaphoreTake(sendLock, portMAX_DELAY); sockClose(tcpS); xSemaphoreGive(sendLock); }
     if ((int32_t)(millis() - wifiNextScan) < 0) { vTaskDelay(pdMS_TO_TICKS(50)); return; }
     wifiNextScan = millis() + 6000;
     int n = WiFi.scanNetworks(false, false, false, 120);
@@ -771,7 +771,7 @@ static void blePoll() {
     vTaskDelay(pdMS_TO_TICKS(20));
     return;
   }
-  bConnected = false; bRCtl = nullptr;
+  xSemaphoreTake(sendLock, portMAX_DELAY); bConnected = false; bRCtl = nullptr; xSemaphoreGive(sendLock);
   BLEScan* sc = BLEDevice::getScan();
   sc->setActiveScan(true); sc->setInterval(100); sc->setWindow(99);
   BLEScanResults* r = sc->start(2, false);
@@ -824,7 +824,9 @@ static bool radioRaw(const uint8_t* p, size_t n, bool audio) {
       if (audio && curLink == L_TCP) {
         if (tcpS < 0) break;
         uint8_t b[RPKT_MAX + 2]; b[0] = n; b[1] = n >> 8; memcpy(b + 2, p, n);
-        ok = send(tcpS, b, n + 2, 0) == (int)(n + 2);
+        int r = send(tcpS, b, n + 2, 0);
+        ok = r == (int)(n + 2);
+        if (r > 0 && !ok) shutdown(tcpS, SHUT_RDWR);   // partial frame = stream out of sync: linkTask sees EOF, closes, reconnects
         break;
       }
       if (udpS < 0 || !peerAddrOk) break;
