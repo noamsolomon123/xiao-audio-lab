@@ -1354,7 +1354,7 @@ public class XLab {
           RunPhase = record ? "record" : "measure";
           try {
             if (ab != null) { playAt = NowMs; sp = Play(signal, stepS); }
-            Countdown(stepS * 1000, record ? "\u05de\u05e7\u05dc\u05d9\u05d8 - \u05e9\u05e7\u05d8 \u05d1\u05d7\u05d3\u05e8" : "\u05e7\u05e8\u05d0 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 A", val, samples);
+            Countdown(stepS * 1000, record ? "\u05de\u05e7\u05dc\u05d9\u05d8 - \u05e9\u05e7\u05d8 \u05d1\u05d7\u05d3\u05e8" : !(manual.Contains("mA_avg") || manual.Contains("uA_sleep")) ? "\u05de\u05d5\u05d3\u05d3" : "\u05e7\u05e8\u05d0 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 A", val, samples);
           } finally {
             if (ab != null) ab.StopRec(rec); else rec.EndMs = NowMs;
             if (sp != null) { try { sp.Stop(); sp.Dispose(); } catch { } }
@@ -1372,7 +1372,7 @@ public class XLab {
             if (audioExp && pcm.Length == 0) st["err"] = "\u05dc\u05d0 \u05d4\u05d2\u05d9\u05e2 \u05d0\u05d5\u05d3\u05d9\u05d5";      // H10: only when audio was expected
           }
           SaveRun(run);
-          if (manual.Count > 0) Card("input", "\u05e8\u05e9\u05d5\u05dd \u05d0\u05ea \u05d4\u05e7\u05e8\u05d9\u05d0\u05d5\u05ea \u05e9\u05dc \u05d4\u05e6\u05e2\u05d3 \u05d5\u05e9\u05de\u05d5\u05e8", "input", manual, val);
+          if (manual.Count > 0) Card("input", manual.Count == 1 && manual[0] == "notes" ? "\u05d4\u05e2\u05e8\u05d4 \u05e2\u05dc \u05d4\u05e6\u05e2\u05d3, \u05d0\u05dd \u05d9\u05e9 (\u05dc\u05d0 \u05d7\u05d5\u05d1\u05d4)" : "\u05e8\u05e9\u05d5\u05dd \u05d0\u05ea \u05d4\u05e7\u05e8\u05d9\u05d0\u05d5\u05ea \u05e9\u05dc \u05d4\u05e6\u05e2\u05d3 \u05d5\u05e9\u05de\u05d5\u05e8", "input", manual, val);
           SaveRun(run);
         }
       }

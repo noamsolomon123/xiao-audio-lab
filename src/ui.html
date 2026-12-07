@@ -287,7 +287,7 @@ function cfgVal(k, v) {
 }
 const WAIT_NAME = { mic_usb_on: 'ממתין שהמיקרופון יופיע ב-USB', mic_usb_off: 'ממתין שתנתק את ה-USB', mic_link: 'ממתין שהמיקרופון יתחבר לדונגל ברדיו', mic_gone: 'ממתין שהמיקרופון ייעלם מה-USB', config: 'ממתין לאישור ההגדרות מהמיקרופון' };
 const WAIT_DONE = { mic_usb_on: 'המיקרופון זוהה', mic_usb_off: 'ה-USB נותק', mic_link: 'המיקרופון מחובר', mic_gone: 'המיקרופון נעלם', config: 'ההגדרות אושרו' };
-const MODE_NAME = { power: 'על ספק המעבדה, עם מודדים', usb: 'מחובר ב-USB, אודיו דרך USB', radio: 'רחוק מהמחשב, מדבר עם הדונגל ברדיו' };
+const MODE_NAME = { power: 'על ספק המעבדה', usb: 'מחובר ב-USB, אודיו דרך USB', radio: 'רחוק מהמחשב, מדבר עם הדונגל ברדיו' };
 const CFG = {
   link: ['usb', 'udp', 'tcp', 'espnow', 'ble'], rate: [8000, 16000, 22050, 32000, 44100], codec: ['pcm16', 'pcm8', 'ulaw', 'adpcm'],
   frame_ms: [10, 20, 40, 60], txpwr: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20], cpu: [80, 160, 240],
@@ -307,8 +307,16 @@ const SERIES = ['#5b8def', '#3fb6b0', '#d9a441', '#a07be0', '#c0c8d4', '#d08770'
 /* ===== helpers ===== */
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const BIDI_RE = /([(0-9A-Za-z°µ][0-9A-Za-z .,:/+=%()°µ→−×'"-]*[0-9A-Za-z%)°+-]|[0-9A-Za-z])/;
-function bidi(s) { return String(s == null ? '' : s).split(BIDI_RE).map((p, i) => i % 2 ? '<bdi>' + esc(p) + '</bdi>' : esc(p)).join(''); }
+const BIDI_RE = /([(0-9A-Za-z°µ][0-9A-Za-z .,:/+=%()°µ→−×'"-]*[0-9A-Za-z%)°+−-]|[0-9A-Za-z])/;
+// an unbalanced ( or ) stays outside the isolate, so "על BAT+ (3.90 V, הגבלה 0.50 A)" pairs its brackets in the Hebrew flow
+function isoRun(p) {
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(p); const a = m[2]; if (!a) return esc(p);
+  const o = (a.match(/\(/g) || []).length, c = (a.match(/\)/g) || []).length;
+  if (o === c) return m[1] + '<bdi>' + esc(a) + '</bdi>' + m[3];
+  const k = o > c ? a.lastIndexOf('(') : a.indexOf(')');
+  return m[1] + isoRun(a.slice(0, k)) + a[k] + isoRun(a.slice(k + 1)) + m[3];
+}
+function bidi(s) { return String(s == null ? '' : s).split(BIDI_RE).map((p, i) => i % 2 ? isoRun(p) : esc(p)).join(''); }
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 const camel = (k) => k.replace(/_([a-z])/g, (m, c) => c.toUpperCase());
 function pick(o, ...keys) { if (!o) return undefined; for (const k of keys) { if (o[k] !== undefined && o[k] !== null) return o[k]; } return undefined; }
@@ -653,7 +661,7 @@ function stepTable(t, run) {
   const sk = stepColKey(t, run);
   const ms = t.manual_sweep;
   const manual = (t.manual || []).filter((m) => m !== 'rating' && m !== 'notes');
-  const hasRating = true; // listening score is offered on every step
+  const hasRating = (t.manual || []).includes('rating') || run.steps.some((s) => s.wav); // listening score only where there is something to hear
   const hasNotes = (t.manual || []).includes('notes') || !!ms;
   let h = '<table class="st"><thead><tr><th>#</th>';
   const hasRound = run.steps.some((s) => isNum(s.raw.round) && s.raw.round > 1);
@@ -1079,7 +1087,7 @@ async function init() {
   await Promise.all([loadResults(), loadSettings()]);
   S.sel = S.cat.tests.length ? (S.cat.tests.find((t) => !S.done[t.id]) || S.cat.tests[0]).id : null;
   renderTree(); renderDetail();
-  await poll();
+  await poll(); renderDetail(); // state arrived: drop the "no connection" block
   const ar = activeRun(); if (ar) { S.sel = pick(ar, 'testId', 'test'); renderTree(); renderDetail(); }
   const h = location.hash.slice(1);
   if (SCREENS.includes(h)) show(h);
