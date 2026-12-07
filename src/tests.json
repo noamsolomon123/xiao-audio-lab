@@ -155,11 +155,6 @@
           "cable": "cut"
         },
         {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
-        },
-        {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
           "wait": "mic_usb_on",
           "cable": "cut"
@@ -262,11 +257,6 @@
           "cable": "cut"
         },
         {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
-        },
-        {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
           "wait": "mic_usb_on",
           "cable": "cut"
@@ -361,11 +351,6 @@
           "cable": "cut"
         },
         {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
-        },
-        {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
           "wait": "mic_usb_on",
           "cable": "cut"
@@ -440,11 +425,6 @@
           "text": "\u05d5\u05d3\u05d0 \u05e9\u05d4\u05db\u05d1\u05dc \u05d4\u05d7\u05ea\u05d5\u05da \u05de\u05d7\u05d1\u05e8 \u05d0\u05ea {mic} \u05dc-BB.",
           "wait": "next",
           "cable": "cut"
-        },
-        {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
         },
         {
           "text": "\u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B: \u05d7\u05d5\u05d2\u05d4 \u05e2\u05dc V DC. \u05d7\u05d5\u05d8 \u05d0\u05d3\u05d5\u05dd \u05e2\u05dc BAT+, \u05d7\u05d5\u05d8 \u05e9\u05d7\u05d5\u05e8 \u05e2\u05dc BAT\u2212 \u05e9\u05dc {mic}.",
@@ -581,11 +561,6 @@
           "cable": "cut"
         },
         {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
-        },
-        {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
           "wait": "mic_usb_on",
           "cable": "cut"
@@ -682,11 +657,6 @@
           "text": "\u05d5\u05d3\u05d0 \u05e9\u05d4\u05db\u05d1\u05dc \u05d4\u05d7\u05ea\u05d5\u05da \u05de\u05d7\u05d1\u05e8 \u05d0\u05ea {mic} \u05dc-BB.",
           "wait": "next",
           "cable": "cut"
-        },
-        {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
         },
         {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
@@ -1369,11 +1339,6 @@
           "cable": "cut"
         },
         {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
-        },
-        {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON).",
           "wait": "mic_usb_on",
           "cable": "cut"
@@ -1697,11 +1662,6 @@
           "cable": "cut"
         },
         {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
-        },
-        {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
           "wait": "mic_usb_on",
           "cable": "cut"
@@ -1962,11 +1922,6 @@
           "cable": "cut"
         },
         {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
-        },
-        {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
           "wait": "mic_usb_on",
           "cable": "cut"
@@ -2071,11 +2026,6 @@
           "text": "\u05d5\u05d3\u05d0 \u05e9\u05d4\u05db\u05d1\u05dc \u05d4\u05d7\u05ea\u05d5\u05da \u05de\u05d7\u05d1\u05e8 \u05d0\u05ea {mic} \u05dc-BB.",
           "wait": "next",
           "cable": "cut"
-        },
-        {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
         },
         {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
@@ -2186,11 +2136,6 @@
           "cable": "cut"
         },
         {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
-        },
-        {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
           "wait": "mic_usb_on",
           "cable": "cut"
@@ -2299,11 +2244,6 @@
           "cable": "cut"
         },
         {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
-        },
-        {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
           "wait": "mic_usb_on",
           "cable": "cut"
@@ -2409,11 +2349,6 @@
           "text": "\u05d5\u05d3\u05d0 \u05e9\u05d4\u05db\u05d1\u05dc \u05d4\u05d7\u05ea\u05d5\u05da \u05de\u05d7\u05d1\u05e8 \u05d0\u05ea {mic} \u05dc-BB.",
           "wait": "next",
           "cable": "cut"
-        },
-        {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
         },
         {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
@@ -2603,11 +2538,6 @@
           "text": "\u05d5\u05d3\u05d0 \u05e9\u05d4\u05db\u05d1\u05dc \u05d4\u05d7\u05ea\u05d5\u05da \u05de\u05d7\u05d1\u05e8 \u05d0\u05ea {mic} \u05dc-BB.",
           "wait": "next",
           "cable": "cut"
-        },
-        {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
         },
         {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
@@ -2959,11 +2889,6 @@
           "cable": "cut"
         },
         {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
-        },
-        {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON).",
           "wait": "mic_usb_on",
           "cable": "cut"
@@ -3076,11 +3001,6 @@
           "text": "\u05d5\u05d3\u05d0 \u05e9\u05d4\u05db\u05d1\u05dc \u05d4\u05d7\u05ea\u05d5\u05da \u05de\u05d7\u05d1\u05e8 \u05d0\u05ea {mic} \u05dc-BB.",
           "wait": "next",
           "cable": "cut"
-        },
-        {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
         },
         {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
@@ -3533,11 +3453,6 @@
           "text": "\u05d5\u05d3\u05d0 \u05e9\u05d4\u05db\u05d1\u05dc \u05d4\u05d7\u05ea\u05d5\u05da \u05de\u05d7\u05d1\u05e8 \u05d0\u05ea {mic} \u05dc-BB.",
           "wait": "next",
           "cable": "cut"
-        },
-        {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
         },
         {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON).",
@@ -4032,11 +3947,6 @@
           "cable": "cut"
         },
         {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
-        },
-        {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
           "wait": "mic_usb_on",
           "cable": "cut"
@@ -4129,11 +4039,6 @@
           "text": "\u05d5\u05d3\u05d0 \u05e9\u05d4\u05db\u05d1\u05dc \u05d4\u05d7\u05ea\u05d5\u05da \u05de\u05d7\u05d1\u05e8 \u05d0\u05ea {mic} \u05dc-BB.",
           "wait": "next",
           "cable": "cut"
-        },
-        {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
         },
         {
           "text": "\u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B: \u05d7\u05d5\u05d2\u05d4 \u05e2\u05dc V DC. \u05d7\u05d5\u05d8 \u05d0\u05d3\u05d5\u05dd \u05e2\u05dc BAT+, \u05d7\u05d5\u05d8 \u05e9\u05d7\u05d5\u05e8 \u05e2\u05dc BAT\u2212 \u05e9\u05dc {mic}.",
@@ -4347,11 +4252,6 @@
           "cable": "cut"
         },
         {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
-        },
-        {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",
           "wait": "mic_usb_on",
           "cable": "cut"
@@ -4459,11 +4359,6 @@
           "text": "\u05d5\u05d3\u05d0 \u05e9\u05d4\u05db\u05d1\u05dc \u05d4\u05d7\u05ea\u05d5\u05da \u05de\u05d7\u05d1\u05e8 \u05d0\u05ea {mic} \u05dc-BB.",
           "wait": "next",
           "cable": "cut"
-        },
-        {
-          "text": "\u05d0\u05dd \u05db\u05d1\u05dc USB \u05de\u05d7\u05d5\u05d1\u05e8 \u05dc-{mic}, \u05e0\u05ea\u05e7 \u05d0\u05d5\u05ea\u05d5.",
-          "wait": "mic_usb_off",
-          "cable": "regular"
         },
         {
           "text": "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d9\u05e6\u05d9\u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 (OUTPUT ON). \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 B \u05e6\u05e8\u05d9\u05da \u05dc\u05d4\u05e8\u05d0\u05d5\u05ea 3.85 \u05e2\u05d3 3.95 V.",

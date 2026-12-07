@@ -438,7 +438,7 @@ const SCREENS = ['tests', 'boards', 'live', 'results', 'settings'];
 async function loadSettings() { const r = await safe(api.settings(), 'טעינת ההגדרות'); if (r) S.settings = { cable: r.cable || 'cut' }; }
 function renderSettings() {
   const c = cable(); const st = S.state || {};
-  let h = '<h1>כבל ה-USB של ' + bdChip('tx') + '</h1><div class="mu sm" style="margin-bottom:6px">אפשר להחליף בכל רגע, גם באמצע בדיקה.</div>';
+  let h = '<h1>כבל ה-USB של ה' + bdChip('tx') + '</h1><div class="mu sm" style="margin-bottom:6px">אפשר להחליף בכל רגע, גם באמצע בדיקה.</div>';
   h += '<div class="opt' + (c === 'cut' ? ' on' : '') + '" data-cable="cut"><input type="radio" name="cab"' + (c === 'cut' ? ' checked' : '') + '><div><b>חתוך</b> (ברירת מחדל)<div class="sm">כבל שהחוט האדום (5 V) שלו חתוך: נתונים עוברים, החשמל מגיע רק מהספק. הכבל נשאר מחובר כל הזמן ולא מנתקים כלום.</div></div></div>';
   h += '<div class="opt' + (c === 'regular' ? ' on' : '') + '" data-cable="regular"><input type="radio" name="cab"' + (c === 'regular' ? ' checked' : '') + '><div><b>רגיל</b><div class="sm">כבל USB רגיל. האפליקציה תגיד מתי לחבר ומתי לנתק, ותזהה לבד שעשית את זה.</div></div></div>';
   h += '<div class="row" style="margin:10px 0 22px"><button id="bCable">הרץ בדיקת כבל</button><span class="mu sm">מוודא שהכבל החתוך באמת מעביר נתונים בלי 5 V.</span></div>';
