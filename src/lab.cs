@@ -1192,6 +1192,16 @@ public class XLab {
     string w = XJson.S(c, "wait"); if (Array.IndexOf(Waits, w) < 0) w = "next";
     Card(w == "next" ? "next" : "auto", XJson.S(c, "text"), w, null, val);
   }
+  // what the owner hears / does while a step records (the old text always said "quiet room")
+  static string RecText(string signal, string src) {
+    switch (signal) {
+      case "tone1k": return "\u05de\u05e7\u05dc\u05d9\u05d8. BB \u05de\u05e9\u05de\u05d9\u05e2 \u05d8\u05d5\u05df 1 kHz";
+      case "sweep": return "\u05de\u05e7\u05dc\u05d9\u05d8. BB \u05de\u05e9\u05de\u05d9\u05e2 \u05e1\u05d5\u05d5\u05d9\u05e4 \u05ea\u05d3\u05e8\u05d9\u05dd";
+      case "clicks": return "\u05de\u05e7\u05dc\u05d9\u05d8. BB \u05de\u05e9\u05de\u05d9\u05e2 \u05e7\u05dc\u05d9\u05e7\u05d9\u05dd";
+      case "speech": return "\u05de\u05e7\u05dc\u05d9\u05d8. \u05d3\u05d1\u05e8 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05dc {mic}";
+    }
+    return src == "tone" ? "\u05de\u05e7\u05dc\u05d9\u05d8 \u05d0\u05ea \u05d4\u05d8\u05d5\u05df \u05d4\u05e4\u05e0\u05d9\u05de\u05d9 \u05e9\u05dc {mic}" : "\u05de\u05e7\u05dc\u05d9\u05d8 - \u05e9\u05e7\u05d8 \u05d1\u05d7\u05d3\u05e8";
+  }
   // a countdown card; samples (tx / rx status every 0.5 s) collected when a list is given
   void Countdown(double ms, string text, object val, List<Dictionary<string, object>> samples) {
     double end = NowMs + ms, nextS = 0; phaseEndsMs = end;
@@ -1293,7 +1303,7 @@ public class XLab {
       int eachOn = 0; foreach (var c in each) if (CardOn(c)) eachOn++;
       int finOn = 0; foreach (var c in finish) if (CardOn(c)) finOn++;
       bool plugs = mode == "power" && (Cable == "regular" || unplug);
-      cardOf = on + rounds * (total * (eachOn + (manual.Count > 0 ? 1 : 0) + (plugs ? 2 : 0)) + (mkey != null ? mvals.Count : 0)) + finOn + (plugs ? 1 : 0);
+      cardOf = on + rounds * (total * (eachOn + (manual.Count > 0 ? 1 : 0) + (plugs ? 2 : 0)) + (mkey != null && eachOn == 0 ? mvals.Count : 0)) + finOn + (plugs ? 1 : 0);
 
       // radio test with the mic still on USB: put it on the test's radio link (and save) before the prep cards
       // ask to unplug it, otherwise it would wake up on its old link (e.g. usb) and never join the dongle
@@ -1314,10 +1324,10 @@ public class XLab {
             if (Demo && mkey == "distance_m") { double dm; if (double.TryParse(XJson.Val(mvals[mi]), NumberStyles.Float, IC, out dm)) World.DistanceM = dm; }
             string txt = XJson.S(ms, "text"); if (txt == "") txt = "\u05db\u05d5\u05d5\u05df " + mkey + " \u05dc-{value} \u05d5\u05dc\u05d7\u05e5 \u05d4\u05de\u05e9\u05da";
             RunMsg = mkey + " = " + XJson.Val(mvals[mi]);
-            Card("next", txt, "next", null, mvals[mi]);
-            RunMsg = "";
+            if (eachOn == 0 || XJson.S(ms, "text") != "") Card("next", txt, "next", null, mvals[mi]);   // the each cards already say what to set ({value})
           }
           foreach (var c in each) CatalogCard(c, val);
+          RunMsg = "";   // the hand-set value stays in msg while its each cards show
           var cfg = Defaults();
           foreach (var kv in pars) cfg[kv.Key] = kv.Value;
           if (skey != null) cfg[skey] = values[si];
@@ -1354,7 +1364,7 @@ public class XLab {
           RunPhase = record ? "record" : "measure";
           try {
             if (ab != null) { playAt = NowMs; sp = Play(signal, stepS); }
-            Countdown(stepS * 1000, record ? "\u05de\u05e7\u05dc\u05d9\u05d8 - \u05e9\u05e7\u05d8 \u05d1\u05d7\u05d3\u05e8" : !(manual.Contains("mA_avg") || manual.Contains("uA_sleep")) ? "\u05de\u05d5\u05d3\u05d3" : "\u05e7\u05e8\u05d0 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 A", val, samples);
+            Countdown(stepS * 1000, record ? RecText(signal, src) : !(manual.Contains("mA_avg") || manual.Contains("uA_sleep")) ? "\u05de\u05d5\u05d3\u05d3" : "\u05e7\u05e8\u05d0 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 A", val, samples);
           } finally {
             if (ab != null) ab.StopRec(rec); else rec.EndMs = NowMs;
             if (sp != null) { try { sp.Stop(); sp.Dispose(); } catch { } }
@@ -1542,7 +1552,7 @@ public class XLab {
   }
   public byte[] ExportCsv() {
     var sb = new StringBuilder();
-    var cols = new List<string> { "run", "test", "stage", "title", "time", "tx_board", "rx_board", "step", "sweep_key", "sweep_value", "link", "config" };
+    var cols = new List<string> { "run", "test", "stage", "title", "time", "tx_board", "rx_board", "step", "round", "sweep_key", "sweep_value", "link", "config" };
     cols.AddRange(MetricCols); foreach (int f in XAnalysis.FrPoints) cols.Add("fr_" + f);
     cols.AddRange(ManualKeys); cols.Add("run_notes"); cols.Add("wav"); cols.Add("error");
     sb.Append(string.Join(",", cols)).Append("\r\n");
@@ -1557,7 +1567,7 @@ public class XLab {
         var row = new List<string>();
         row.Add(Csv(r["id"])); row.Add(Csv(r["testId"])); row.Add(Csv(r.ContainsKey("stage") ? r["stage"] : null)); row.Add(Csv(r["title"]));
         row.Add(Csv(st.ContainsKey("time") ? st["time"] : r["started"])); row.Add(Csv(txn)); row.Add(Csv(rxn));
-        row.Add(Csv(st["n"])); row.Add(Csv(st.ContainsKey("key") ? st["key"] : null)); row.Add(Csv(st.ContainsKey("value") ? st["value"] : null));
+        row.Add(Csv(st["n"])); row.Add(Csv(st.ContainsKey("round") ? st["round"] : 1)); row.Add(Csv(st.ContainsKey("key") ? st["key"] : null)); row.Add(Csv(st.ContainsKey("value") ? st["value"] : null));
         row.Add(Csv(st.ContainsKey("link") ? st["link"] : null));
         var cs = new List<string>(); if (cfg != null) foreach (var kv in cfg) cs.Add(kv.Key + "=" + XJson.Val(kv.Value)); row.Add(Csv(string.Join(" ", cs)));
         foreach (string c in MetricCols) row.Add(Csv(m != null && m.ContainsKey(c) ? m[c] : null));

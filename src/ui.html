@@ -321,7 +321,7 @@ const isNum = (v) => typeof v === 'number' && isFinite(v);
 const camel = (k) => k.replace(/_([a-z])/g, (m, c) => c.toUpperCase());
 function pick(o, ...keys) { if (!o) return undefined; for (const k of keys) { if (o[k] !== undefined && o[k] !== null) return o[k]; } return undefined; }
 function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', bad ? 6000 : 3500); }
-async function safe(p, what) { try { return await p; } catch (e) { toast((what ? what + ' נכשל: ' : '') + e.message, true); return null; } }
+async function safe(p, what) { try { return await p; } catch (e) { toast((what ? 'שגיאה (' + what + '): ' : '') + e.message, true); return null; } }
 // card text: {mic}/{dongle} -> coloured chips, {value} -> the step value; Latin/number runs isolated (bidi)
 function gtext(s, value) {
   return String(s == null ? '' : s).split(/(\{mic\}|\{dongle\}|\{value\})/).map((p) =>
@@ -389,7 +389,7 @@ function normRuns(r) {
     id: pick(x, 'runId', 'id', 'dir', 'path'),
     testId: pick(x, 'testId', 'test'),
     time: pick(x, 'started', 'time', 'start', 'ts'),
-    board: pick(x, 'boardNick', 'txNick') || (x.boards && x.boards.tx && (x.boards.tx.nick || x.boards.tx.port)) || (x.tx && x.tx.nick) || (typeof x.board === 'string' ? x.board : '') || '',
+    board: pick(x, 'boardNick', 'txNick') || (x.boards && x.boards.tx && (x.boards.tx.nick || (x.boards.tx.port === 'radio' ? 'דרך הדונגל' : x.boards.tx.port))) || (x.tx && x.tx.nick) || (typeof x.board === 'string' ? x.board : '') || '',
     status: pick(x, 'state', 'status') || '',
     notes: x.notes || '',
     sweepKey: pick(x, 'sweepKey') || (x.sweep && x.sweep.key) || (Array.isArray(x.steps) && x.steps[0] && x.steps[0].key) || null,
@@ -611,7 +611,8 @@ function guideHtml(t, ar) {
   }
   const big = (g.kind === 'input' || g.kind === 'error') ? ' sm' : '';
   if (g.kind === 'error') h += '<div class="gerr">' + gtext(g.err || 'משהו השתבש') + '</div>';
-  h += '<div class="gtext' + big + '">' + gtext(g.text, g.value) + '</div>';
+  const onlyRating = g.kind === 'input' && (g.fields || []).includes('rating') && (g.fields || []).every((x) => x === 'rating' || x === 'notes');
+  h += '<div class="gtext' + big + '">' + (onlyRating ? 'האזן להקלטה ותן ציון שמיעה מ-1 (גרוע) עד 5 (מצוין).' : gtext(g.text, g.value)) + '</div>';
   if (g.kind === 'next') h += '<div class="gact"><button class="pri gbig" id="gNext">הבא</button></div>';
   else if (g.kind === 'auto') {
     if (g.met) h += '<div class="gwait"><span class="okmark">✓</span><span>' + esc(WAIT_DONE[g.wait] || 'בוצע') + '</span></div>';
@@ -619,8 +620,16 @@ function guideHtml(t, ar) {
   } else if (g.kind === 'countdown') {
     h += '<div class="cd" id="gCd">' + (isNum(g.secsLeft) ? Math.ceil(g.secsLeft) : '…') + '<small>שניות</small></div>';
   } else if (g.kind === 'input') {
+    // what this step just measured + its recording, so the owner can listen before giving the 1-5 score
+    const run = S.runs.find((r) => String(r.id) === String(pick(ar, 'id', 'runId')));
+    const ls = run && run.steps.length ? run.steps[run.steps.length - 1] : null;
+    if (ls) {
+      const mv = (t.metrics || []).filter((m) => m !== 'fr' && metricVal(ls.metrics, m) !== undefined && metricVal(ls.metrics, m) !== null).slice(0, 5)
+        .map((m) => esc((METRICS[m] || [m])[0]) + ' <bdi class="num">' + fmtNum(metricVal(ls.metrics, m), m) + ' ' + esc((METRICS[m] || [])[1] || '') + '</bdi>');
+      if (mv.length || ls.wav) h += '<div class="row sm" style="gap:14px;margin:6px 0 10px;flex-wrap:wrap">' + (ls.wav ? '<button id="gPlay" data-wav="' + esc(ls.wav) + '" style="padding:6px 14px">▶ נגן את ההקלטה</button>' : '') + mv.map((x) => '<span class="mu">' + x + '</span>').join('') + '</div>';
+    }
     h += '<div class="gform">' + (g.fields || []).map((f) => { const m = MANUAL[f] || [f, '']; const txt = m[1] === 'טקסט';
-      return '<label><span>' + esc(m[0]) + (txt ? '' : ' <span class="un">(<bdi>' + esc(m[1]) + '</bdi>)</span>') + '</span><input data-gf="' + esc(f) + '"' + (txt ? ' style="direction:rtl;text-align:right"' : ' inputmode="decimal"') + '></label>'; }).join('') + '</div>';
+      return '<label><span>' + esc(m[0]) + (txt ? '' : ' <span class="un">(<bdi>' + esc(m[1]) + '</bdi>)</span>') + '</span><input data-gf="' + esc(f) + '"' + (ls && ls.fields[f] !== undefined && ls.fields[f] !== null && ls.fields[f] !== '' ? ' value="' + esc(ls.fields[f]) + '"' : '') + (txt ? ' style="direction:rtl;text-align:right"' : ' inputmode="decimal"') + '></label>'; }).join('') + '</div>';
     h += '<div class="gact"><button class="pri gbig" id="gSave">שמור והמשך</button><span class="mu sm" id="gFormErr"></span></div>';
   } else if (g.kind === 'error') {
     h += '<div class="gact"><button class="pri gbig" id="gRetry">נסה שוב</button><button id="gSkip" style="padding:9px 18px">דלג על הצעד</button>' +
@@ -636,6 +645,7 @@ function wireGuide(t, ar, running) {
   one('gRetry', () => api.retry(), 'נסה שוב');
   one('gSkip', () => api.skip(), 'הדילוג');
   const gr = $('gRegular'); if (gr) gr.onclick = async () => { const r = await safe(api.setSettings({ cable: 'regular' }), 'שינוי הכבל'); if (!r) return; S.settings = { ...(S.settings || {}), cable: 'regular' }; await safe(api.stop(), 'העצירה'); toast('עברת לכבל רגיל. האפליקציה תגיד מתי לחבר ולנתק.'); poll(); };
+  const gp = $('gPlay'); if (gp) gp.onclick = () => { const w = gp.dataset.wav; const p = $('player'); p.src = api.wavUrl(w.indexOf('/') < 0 ? pick(ar, 'id', 'runId') + '/' + w : w); p.play().catch((e) => toast('הנגינה נכשלה: ' + e.message, true)); };
   const gs = $('gSave'); if (gs) {
     const inputs = [...document.querySelectorAll('[data-gf]')];
     if (inputs[0]) inputs[0].focus();
@@ -645,6 +655,7 @@ function wireGuide(t, ar, running) {
       for (const i of inputs) { let v = i.value.trim().replace(',', '.'); const txt = (MANUAL[i.dataset.gf] || [])[1] === 'טקסט';
         if (v === '') { bad = 'מלא את ' + (MANUAL[i.dataset.gf] || [i.dataset.gf])[0]; i.focus(); break; }
         if (!txt) { if (!isFinite(Number(v))) { bad = (MANUAL[i.dataset.gf] || [i.dataset.gf])[0] + ': צריך מספר'; i.focus(); break; } v = Number(v); }
+        if (i.dataset.gf === 'rating' && !(v >= 1 && v <= 5)) { bad = 'ציון שמיעה: מספר מ-1 עד 5'; i.focus(); break; }
         f[i.dataset.gf] = v; }
       if (bad) { $('gFormErr').textContent = bad; $('gFormErr').className = 'reason'; return; }
       gs.disabled = true; const r = await safe(api.next(f), 'השמירה'); if (!r) gs.disabled = false; else toast('נשמר'); poll();
@@ -962,7 +973,8 @@ function renderResults() {
   $('runsBody').innerHTML = rows.length ? rows.map((r) => {
     const t = S.byId[r.testId];
     const cfg = (r.steps[0] && r.steps[0].cfg) || (t && t.params) || {};
-    const swk = stepColKey(t || {}, r); const cs = ['link', 'codec', 'rate', 'txpwr'].filter((k) => cfg[k] !== undefined && k !== swk).map((k) => cfgChip(k, cfg[k])).concat(swk ? ['משתנה: ' + (CFG_LABEL[swk] || swk)] : []).join(' · ');
+    const swk = stepColKey(t || {}, r); const radioOff = String(cfg.radio) === '0' && swk !== 'radio'; // radio off: tx power / radio link mean nothing
+    const cs = ['link', 'codec', 'rate', 'txpwr'].filter((k) => cfg[k] !== undefined && k !== swk && !(radioOff && (k === 'txpwr' || (k === 'link' && cfg.link !== 'usb')))).map((k) => cfgChip(k, cfg[k])).concat(radioOff ? ['רדיו כבוי'] : []).concat(swk ? ['משתנה: ' + (CFG_LABEL[swk] || swk)] : []).join(' · ');
     const rt = r.steps.map((s) => s.fields.rating).filter((v) => v !== undefined && v !== null && v !== '');
     const other = ck !== null && !S.cmpSel[r.id] && xKeyOf(r) !== ck;
     const stage = t ? (S.cat.stages.find((x) => String(x.id) === String(t.stage)) || {}).name || t.stage : '—';
@@ -985,7 +997,7 @@ function xKeyOf(r) { const t = S.byId[r.testId] || {}; return stepColKey(t, r) |
 function cmpKey() { const c = cmpRuns(); return c.length ? xKeyOf(c[0]) : null; }
 // snapshot / unknown-test run: generic read-only view
 function openRunModal(r) {
-  const mk = [...new Set(r.steps.flatMap((s) => Object.keys(s.metrics || {})))];
+  const mk = [...new Set(r.steps.flatMap((s) => Object.keys(s.metrics || {})))].filter((m) => METRICS[m] && r.steps.some((s) => s.metrics && s.metrics[m] !== null && s.metrics[m] !== undefined)); // Hebrew-named metrics with a value only
   let h = '<div class="row"><h1 style="flex:1">צילום מצב · <bdi class="num">' + esc(fmtTime(r.time)) + '</bdi></h1><button id="rmClose">סגור</button></div>';
   if (r.notes) h += '<div class="why">' + bidi(r.notes) + '</div>';
   const cfg = (r.steps[0] && r.steps[0].cfg) || {};
@@ -1001,7 +1013,9 @@ function renderCmpMetrics() {
   const sel = $('cMetric'); const keep = sel.value; const ks = new Set();
   for (const r of cmpRuns()) for (const s of r.steps) for (const k of Object.keys(s.metrics || {})) if (k !== 'fr' && isNum(Number(s.metrics[k]))) ks.add(k);
   for (const r of cmpRuns()) for (const s of r.steps) for (const k of Object.keys(s.fields || {})) if (k !== 'notes' && k !== 'obstacle' && s.fields[k] !== '' && isFinite(Number(s.fields[k]))) ks.add('f:' + k);
-  const list = [...ks];
+  // only metrics with a Hebrew name (no raw keys like "seconds"), the test's own metrics first (so the default is meaningful)
+  const own = []; for (const r of cmpRuns()) { const t = S.byId[r.testId] || {}; for (const m of (t.metrics || [])) own.push(m); for (const m of (t.manual || [])) own.push('f:' + m); }
+  const list = [...new Set(own.concat([...ks]))].filter((k) => ks.has(k) && (k.startsWith('f:') ? MANUAL[k.slice(2)] : METRICS[k]));
   sel.innerHTML = list.length ? list.map((k) => { const m = k.startsWith('f:') ? MANUAL[k.slice(2)] : METRICS[k]; return '<option value="' + esc(k) + '">' + esc((m ? m[0] + ' (' + m[1] + ')' : k)) + '</option>'; }).join('') : '<option value="">סמן ריצות בטבלה</option>';
   if (list.includes(keep)) sel.value = keep;
   sel.onchange = drawCompare;
