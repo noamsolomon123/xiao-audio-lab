@@ -3,7 +3,9 @@
 A lab tool for testing a Seeed XIAO ESP32-S3 Sense as a tiny audio transmitter: microphone → radio → USB dongle → PC.
 One file: `XIAO-AUDIO-LAB.bat`. It installs its own tools, builds the firmware, flashes the boards from the browser, runs 46 tests, analyses the audio and saves the results with CSV export.
 
-User guide (Hebrew, with screenshots): [docs/XIAO-AUDIO-LAB-guide.pdf](docs/XIAO-AUDIO-LAB-guide.pdf)
+v0.2 (2026-12-07): **guided mode**. Each test is one instruction card at a time (supply volts, meter wiring, scope settings), and USB plug/unplug is detected automatically. Boards are called **מיקרופון** (Sense, red) and **דונגל** (plain S3, blue). Settings has a mic USB cable switch: *cut* (red 5 V wire cut, never unplug) or *regular* (fallback).
+First use: flash both boards → run stage 0 `x00-cable-check` → `x01-usb-bias` → stage 1.
+The PDF guide [docs/XIAO-AUDIO-LAB-guide.pdf](docs/XIAO-AUDIO-LAB-guide.pdf) is from v0.1 (the screens have changed; the app now guides itself).
 
 ## Install on the laptop (BB)
 1. Download `XIAO-AUDIO-LAB.bat` into its own folder, e.g. `C:\XiaoAudioLab\` (results are saved next to it, in `results\`).
@@ -16,4 +18,5 @@ User guide (Hebrew, with screenshots): [docs/XIAO-AUDIO-LAB-guide.pdf](docs/XIAO
 - `src/fw.ino` firmware (TX + RX roles) · `src/lab.cs` host · `src/ui.html` UI · `src/tests.json` test catalog · `src/main.ps1` bat skeleton.
 - Build the bat: `powershell -File scripts/assemble.ps1` (must stay ASCII; UI and catalog are embedded as base64).
 - Tests: `tests/test-analysis.ps1`, `tests/test-demo.ps1` (headless demo end-to-end), `tests/validate-catalog.ps1`.
-- Spec: `docs/superpowers/specs/2026-12-06-xiao-audio-lab-design.md`.
+- Spec: `docs/superpowers/specs/2026-12-06-xiao-audio-lab-design.md` + v0.2 `docs/superpowers/specs/2026-12-07-guided-mode-design.md`.
+- UI mock without the C# host: `node tests/fixtures/mock-host.mjs [port]`.
