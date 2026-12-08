@@ -1471,7 +1471,10 @@ public class XLab {
           RunPhase = record ? "record" : "measure";
           try {
             if (ab != null) { playAt = NowMs; sp = Play(signal, stepS); }
-            Countdown(stepS * 1000, record ? RecText(signal, src) : !(manual.Contains("mA_avg") || manual.Contains("uA_sleep")) ? "\u05de\u05d5\u05d3\u05d3" : "\u05e7\u05e8\u05d0 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05de\u05d5\u05d3\u05d3 A", val, samples);
+            // a meter reading beats "recording, quiet room": the owner has to look at meter A now (speech tests say both)
+            bool meterNow = manual.Contains("mA_avg") || manual.Contains("uA_sleep");
+            string readA = "\u05e7\u05e8\u05d0 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05de\u05d5\u05d3\u05d3 A";
+            Countdown(stepS * 1000, meterNow ? (record && signal == "speech" ? RecText(signal, src) + ", \u05d5\u05e7\u05e8\u05d0 \u05d0\u05ea \u05de\u05d5\u05d3\u05d3 A" : readA) : record ? RecText(signal, src) : "\u05de\u05d5\u05d3\u05d3", val, samples);
           } finally {
             if (ab != null) ab.StopRec(rec); else rec.EndMs = NowMs;
             if (sp != null) { try { sp.Stop(); sp.Dispose(); } catch { } }
