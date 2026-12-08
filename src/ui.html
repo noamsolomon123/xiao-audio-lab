@@ -607,7 +607,7 @@ function renderDetail() {
   let h = '<div class="gcard" id="gcard">' + (running ? guideHtml(t, ar) : endedHere ? endHtml(t, endedHere) : beforeHtml(t)) + '</div>';
   // below the card: past runs + collapsed results + done mark
   h += '<div class="below row sm">';
-  if (!running && runs.length) h += '<span class="mu">ריצה:</span><select id="runSel">' + runs.map((r) => '<option value="' + esc(r.id) + '"' + (run && r.id === run.id ? ' selected' : '') + '>' + esc(fmtTime(r.time)) + (r.board ? ' · ' + esc(r.board) : '') + ' · ' + r.steps.length + ' צעדים' + (r.status && r.status !== 'done' ? ' · ' + esc(STATUS_NAME[r.status] || r.status) : '') + '</option>').join('') + '</select>';
+  if (!running && runs.length) h += '<span class="mu">ריצה:</span><select id="runSel">' + runs.map((r) => '<option value="' + esc(r.id) + '"' + (run && r.id === run.id ? ' selected' : '') + '>' + esc(fmtTime(r.time)) + (r.board ? ' · ' + esc(r.board) : '') + ' · ' + (r.steps.length === 1 ? 'צעד אחד' : r.steps.length + ' צעדים') +(r.status && r.status !== 'done' ? ' · ' + esc(STATUS_NAME[r.status] || r.status) : '') + '</option>').join('') + '</select>';
   h += '<span style="flex:1"></span><label class="row"><input type="checkbox" id="cDone"' + (S.done[t.id] ? ' checked' : '') + '> סמן כבוצע</label></div>';
   if (run) {
     const open = S.resOpen[t.id] ? ' open' : '';
@@ -1315,7 +1315,10 @@ async function init() {
   const ar = activeRun(); if (ar) { S.sel = pick(ar, 'testId', 'test'); renderTree(); renderDetail(); }
   const h = location.hash.slice(1);
   if (SCREENS.includes(h)) show(h);
-  else if (S.state && !boardBy('rx')) show('boards'); // U5: first run with no boards
+  else if (S.state && !boardBy('rx')) {   // U5: first run with no boards (the host needs a few seconds to see them after start)
+    for (let i = 0; i < 10 && !boardBy('rx'); i++) { await new Promise((r) => setTimeout(r, 500)); await poll(); }
+    if (!boardBy('rx')) show('boards');
+  }
   window.addEventListener('hashchange', () => { const x = location.hash.slice(1); if (x !== S.screen && SCREENS.includes(x)) show(x); });
   setInterval(poll, 1000);
   setInterval(() => { if (S.screen === 'live' || L.listen) pullPcm(); }, 200);
