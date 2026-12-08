@@ -2,130 +2,188 @@
 <html lang="he" dir="rtl"><head><meta charset="utf-8"><title>XIAO AUDIO LAB - מדריך</title>
 <style>
 @page { size: A4; margin: 16mm 14mm; }
-body { overflow-wrap: anywhere; font-family: "Segoe UI", Arial, sans-serif; color: #1c2430; font-size: 11pt; line-height: 1.55; }
+html, body { scrollbar-width: none; } ::-webkit-scrollbar { display: none; }
+body { overflow-wrap: anywhere; font-family: "Segoe UI", Arial, sans-serif; color: #1c2430; font-size: 11pt; line-height: 1.55; max-width: 900px; margin: 0 auto; padding: 0 12px; }
 h1 { font-size: 22pt; margin: 0 0 4px; } h2 { font-size: 14.5pt; margin: 22px 0 6px; border-bottom: 2px solid #2d6cdf; padding-bottom: 3px; }
 h3 { font-size: 12pt; margin: 14px 0 4px; }
 .sub { color: #5a6676; margin-bottom: 14px; }
 .box { background: #eef3fb; border-right: 4px solid #2d6cdf; padding: 10px 14px; border-radius: 4px; margin: 10px 0; }
 .warn { background: #fff6e5; border-right: 4px solid #d08a00; padding: 8px 14px; border-radius: 4px; margin: 10px 0; }
-img { width: 100%; border: 1px solid #c9d2de; border-radius: 4px; margin: 6px 0 2px; }
-.cap { color: #5a6676; font-size: 9.5pt; margin-bottom: 8px; }
+.stop { background: #fdecec; border-right: 4px solid #c0392b; padding: 8px 14px; border-radius: 4px; margin: 10px 0; }
 table { border-collapse: collapse; width: 100%; font-size: 10pt; margin: 6px 0; }
 td, th { border: 1px solid #c9d2de; padding: 4px 7px; text-align: right; vertical-align: top; } th { background: #eef3fb; }
-code, .ltr { direction: ltr; unicode-bidi: embed; font-family: Consolas, monospace; font-size: 9.5pt; background: #f1f3f6; padding: 0 3px; border-radius: 3px; }
-.diagram { direction: ltr; font-family: Consolas, monospace; font-size: 10pt; background: #f1f3f6; padding: 10px; border-radius: 4px; white-space: pre-wrap; text-align: left; font-size: 8.5pt; }
+bdi { unicode-bidi: isolate; direction: ltr; }
+code, .ltr { direction: ltr; unicode-bidi: isolate; font-family: Consolas, monospace; font-size: 9.5pt; background: #f1f3f6; padding: 0 3px; border-radius: 3px; }
+.diagram { direction: ltr; unicode-bidi: isolate; font-family: Consolas, monospace; background: #f1f3f6; padding: 10px; border-radius: 4px; white-space: pre; text-align: left; font-size: 8.5pt; overflow: hidden; }
+.mic { color: #c0392b; font-weight: 600; } .dg { color: #2d6cdf; font-weight: 600; }
 .pb { page-break-before: always; }
+.wire { page-break-inside: avoid; }
 ol li, ul li { margin: 2px 0; }
 </style></head><body>
 
 <h1>XIAO AUDIO LAB</h1>
-<div class="sub">מעבדת בדיקות ל-Seeed XIAO ESP32-S3 Sense כמשדר אודיו זעיר · גרסה 0.1.0 · 6.12.2026</div>
+<div class="sub">מעבדת בדיקות ל-Seeed XIAO ESP32-S3 Sense כמשדר אודיו זעיר · גרסה 0.3 · 8.12.2026</div>
 
-<div class="box"><b>למה נבנה ומה ביקשת:</b> רצית לבדוק לעומק את ה-XIAO ESP32-S3 Sense כמשדר אודיו רציף לטווח 10–15 מ' על סוללה קטנה.
-גמיני נתן טבלה של 16 שורות. ביקשת לבנות את זה כמו שצריך: רשימת בדיקות מלאה, צריבה בכפתור לכל ESP32 (משדר וקולט),
-ותוכנה שמגדירה הכל, מריצה ומתעדת. זרמים מוזנים ידנית מהציוד שלך, איכות שמע נמדדת אוטומטית וגם בציון האזנה שלך (1–5),
-והכל נשמר בתוכנה עם ייצוא ל-CSV. התוכנה מציגה מספרים בלבד, בלי "עבר/נכשל" ובלי "הכי טוב".</div>
+<div class="box"><b>למה נבנה ומה ביקשת:</b> רצית לבדוק לעומק את ה-XIAO ESP32-S3 Sense כמשדר אודיו רציף לטווח 10 עד 15 מטר על סוללה קטנה.
+ביקשת כלי שמריץ בדיקה אחת בכל פעם, ואומר לך בדיוק מה לעשות בכל רגע: מתח והגבלה בספק, חיבור המודדים ומתי לחבר ולנתק USB.
+<br><b>מה חדש ב-0.3:</b> הכבל החתוך ירד. עובדים רק עם כבל USB רגיל, והאפליקציה אומרת מתי לחבר ומתי לנתק אותו.
+לכל בדיקה יש עכשיו ציור חיבור וצעדי חיווט מפורטים. בעמודים הבאים: איך מחברים, לפי כל ציור.</div>
 
 <h2>1. מה זה בקיצור</h2>
-<div class="diagram">[TX: XIAO S3 Sense + mic]  ~~ radio ~~>  [RX dongle: XIAO S3]  --USB-->  [PC: XIAO AUDIO LAB in browser]
-  battery / lab supply                    relays commands to TX                     tests, analysis, results</div>
+<div class="diagram">[mic = XIAO S3 Sense, red sticker]  ~~ radio ~~>  [dongle = XIAO S3, blue sticker]  --USB-->  [BB: XIAO AUDIO LAB in the browser]
+  bench supply / LiPo on the BAT pads           relays the settings to the mic                   tests, analysis, results</div>
 <ul>
-<li><b>קובץ אחד:</b> <code>XIAO-AUDIO-LAB.bat</code>. הוא מתקין כלים, בונה firmware, צורב ופותח את המעבדה בדפדפן (<code>http://127.0.0.1:8790</code>).</li>
-<li><b>firmware אחד לשני הלוחות.</b> התפקיד (משדר / דונגל) נבחר בצריבה ונשמר בלוח.</li>
-<li><b>קישורים:</b> ESP-NOW, WiFi UDP, WiFi TCP, BLE (PHY 1M / 2M), וגם USB ישיר לבדיקות בלי רדיו.</li>
-<li><b>שליטה מרחוק:</b> כשהמשדר רחוק ועל סוללה, ההגדרות עוברות אליו ברדיו דרך הדונגל. אם הקשר נופל אחרי שינוי, הוא חוזר להגדרה הקודמת אחרי 10 שניות.</li>
+<li><b>שני לוחות:</b> <span class="mic">מיקרופון</span> = XIAO S3 Sense (מדבקה אדומה). <span class="dg">דונגל</span> = XIAO S3 רגיל (מדבקה כחולה), תמיד מחובר ל-BB.</li>
+<li><b>קובץ אחד:</b> <code>XIAO-AUDIO-LAB.bat</code>. הוא מתקין כלים, בונה את הקושחה, צורב ופותח את המעבדה בדפדפן (<code>http://127.0.0.1:8790</code>).</li>
+<li><b>47 בדיקות ב-7 שלבים.</b> כל בדיקה מראה כרטיס אחד בכל פעם: פעולה אחת, ואז "הבא". חיבור וניתוק של USB האפליקציה מזהה לבד.</li>
 </ul>
 
-<h2>2. התקנה על BB (הלפטופ)</h2>
+<h2>2. התקנה על BB (המחשב הנייד)</h2>
 <ol>
 <li>שמור את <code>XIAO-AUDIO-LAB.bat</code> בתיקייה משלו, למשל <code>C:\XiaoAudioLab\</code>. התוצאות נשמרות לידו, בתיקייה <code>results\</code>.</li>
-<li>קליק ימני ← מאפיינים ← סמן <b>Unblock / ביטול חסימה</b> אם מופיע (הקובץ הגיע מהאינטרנט).</li>
-<li>לחיצה כפולה ← בחר <b>1</b>. בפעם הראשונה הוא מוריד arduino-cli וחבילת ESP32 (כ-1 GB). אם XIAO CAM Studio כבר מותקן על המחשב, הוא משתמש במה שקיים ולא מוריד שוב. אחר כך בונה את ה-firmware (כמה דקות).</li>
-<li>הדפדפן נפתח לבד. חבר את שני הלוחות בכבלי USB-C <b>של נתונים</b> (לא כבל טעינה בלבד).</li>
-<li>בפעמים הבאות: לחיצה כפולה ← <b>2</b>. לניסיון בלי לוחות: <b>3</b> (מצב הדגמה עם לוחות מדומים).</li>
+<li>לחץ על הקובץ בכפתור הימני ← מאפיינים ← סמן <b>Unblock</b> (ביטול חסימה), אם האפשרות מופיעה.</li>
+<li>לחץ לחיצה כפולה ← בחר <b>1</b>. בפעם הראשונה הוא מוריד כלים (כ-<bdi>1 GB</bdi>) ובונה את הקושחה. זה לוקח כמה דקות.</li>
+<li>הדפדפן נפתח לבד. במסך "לוחות וצריבה": חבר את <span class="dg">הדונגל</span> וצרוב אותו, ואז חבר את <span class="mic">המיקרופון</span> וצרוב אותו.</li>
+<li>בפעמים הבאות: לחיצה כפולה ← <b>2</b>. לניסיון בלי לוחות: <b>3</b> (הדגמה).</li>
 </ol>
-<div class="warn">חלון ה-CMD השחור צריך להישאר פתוח כל זמן העבודה. <b>Q</b> = יציאה, <b>B</b> = פתיחת הדפדפן מחדש.<br>
-אם צריבה נכשלת שוב ושוב: נתק את הלוח, החזק את כפתור <b>B</b> (BOOT), חבר ושחרר, ונסה שוב.</div>
+<div class="warn">חלון ה-CMD השחור נשאר פתוח כל זמן העבודה. אם צריבה נכשלת שוב ושוב: נתק את הלוח, החזק את כפתור <b>B</b> (BOOT), חבר אותו, שחרר ונסה שוב.</div>
 
-<h2 class="pb">3. מסך "לוחות וצריבה"</h2>
-<img src="img/2-boards.png"><div class="cap">כרטיס לכל ESP32 מחובר (מזוהה לפי VID 303A / 2886)</div>
+<h2>3. הכלל של הכבל הרגיל</h2>
+<p>יש רק כבל USB רגיל. הוא מעביר נתונים וגם <bdi>5 V</bdi>. לכן:</p>
 <ul>
-<li><b>צרוב כמשדר</b> על ה-Sense (יש עליו מיקרופון). <b>צרוב כדונגל</b> על ה-S3 הרגיל.</li>
-<li><b>החלף תפקיד</b> מחליף בין משדר לדונגל בלי צריבה.</li>
-<li><b>כינוי:</b> תן שם לכל לוח, למשל Sense-A. הלוח נזכר לפי ה-MAC, וכל תוצאה מסומנת לפי היחידה. ככה אפשר להשוות בין יחידות.</li>
-<li>אם גרסת ה-firmware בלוח שונה מגרסת התוכנה, מופיע פס אזהרה. צרוב שוב.</li>
-<li>בפס העליון, בכל המסכים: מצב המשדר, מצב הדונגל, RSSI, אובדן חבילות, קצב וריצוד.</li>
+<li><b>בבדיקות חשמל</b> (<span class="mic">מיקרופון</span> על הספק): בכל צעד האפליקציה אומרת "חבר USB", שולחת הגדרות, ואז אומרת "נתק USB". המדידה מתחילה רק אחרי הניתוק.</li>
+<li><b>למה מנתקים:</b> כשה-USB מחובר, ה-<bdi>5 V</bdi> שלו מזינים את הלוח. מודד A מראה אז 0, מינוס או מספר קטן. זה תקין, אבל זו לא מדידה.</li>
+<li><b>בסוף הבדיקה</b> האפליקציה מבקשת לחבר USB שוב, ומחזירה את ההגדרות הרגילות.</li>
+<li><b>בבדיקות USB</b>: שולפים את החוט מההדק האדום (+) של הספק, כך ש<span class="mic">המיקרופון</span> מקבל חשמל רק מה-USB.</li>
 </ul>
+<div class="box">הבדיקה הראשונה, <b>x01 · בדיקת חיבור</b>, מוודאת שהכול מחובר נכון: המודדים קוראים, ו<span class="mic">המיקרופון</span> ממשיך לעבוד מהספק אחרי שמנתקים את ה-USB.</div>
 
-<h2>4. מסך "בדיקות": איך מריצים בדיקה</h2>
-<img src="img/run-wait.png"><div class="cap">בדיקה פתוחה באמצע ריצה, ממתינה שתכוון ערך ידני ותלחץ "המשך"</div>
+<h2 class="pb">4. איך מחברים: לפי הציור של הבדיקה</h2>
+<p>כל בדיקה מראה ציור אחד מהשבעה שלמטה, ומתחתיו צעדי חיווט. כאן כל ציור במלואו.</p>
+<div class="stop"><b>שלושה כללים שאסור לשבור:</b>
 <ol>
-<li>מימין: 46 בדיקות ב-6 שלבים, עם מונה בוצע/סה"כ לכל שלב. בחר בדיקה.</li>
-<li>קרא את <b>"מה עושים"</b>: איפה לחבר את מד הזרם, מרחק, כיוון. הצ'יפים מראים בדיוק אילו הגדרות יישלחו ללוח.</li>
-<li><b>▶ הרץ.</b> לכל צעד התוכנה שולחת את ההגדרות, מחכה 2 שניות להתייצבות, משמיעה את אות הבדיקה ברמקול, מקליטה, ומחשבת את המספרים.</li>
-<li><b>צעדים ידניים</b> (מרחק, מתח ספק, מכשול, זווית): הריצה עוצרת לפני כל ערך ומציגה "כוון עכשיו: …". כוון ולחץ <b>המשך</b>.</li>
-<li>בטבלת הצעדים הזן את המדידות שלך (mA ממוצע, mA פיק, V ועוד). כל שדה עם ✎ נשמר מיד, וגם אחרי שהריצה הסתיימה.</li>
-<li><b>▶</b> מנגן את ההקלטה של הצעד. אחרי האזנה בחר ציון 1–5.</li>
-<li>הערות לריצה, ובסוף <b>☐ סמן כבוצע</b>. כל ריצה נשמרת בנפרד ולעולם לא נדרסת.</li>
+<li>לעולם אל תשים את מודד A ישירות על <bdi>BAT+</bdi> ו-<bdi>BAT−</bdi>. בשקע mA הוא כמעט חוט, וזה קצר.</li>
+<li>הגבלת הזרם בספק (<bdi>0.50 A</bdi>) מכוונים כשהיציאה כבויה, לפני שמדליקים.</li>
+<li>סוללה: אדום ל-<bdi>BAT+</bdi>, שחור ל-<bdi>BAT−</bdi>. בדוק פעמיים. חיבור הפוך שורף את הלוח.</li>
+</ol></div>
+<p><b>משטחי BAT:</b> בגב <span class="mic">המיקרופון</span> יש שני משטחים קטנים, <bdi>BAT+</bdi> ו-<bdi>BAT−</bdi>. הלחם אליהם פעם אחת שני חוטים: אדום ל-<bdi>BAT+</bdi>, שחור ל-<bdi>BAT−</bdi>. מכאן והלאה מחברים תפסניות לחוטים האלה, לא למשטחים.</p>
+
+<div class="wire"><h3>usb · <span class="mic">מיקרופון</span> ב-USB בלבד</h3>
+<div class="diagram">[mic] ==USB-C== [BB]          supply: OUTPUT OFF, red (+) lead pulled out</div>
+<ol>
+<li>כבה את יציאת הספק ושלוף את החוט מההדק האדום (+) של הספק.</li>
+<li>חבר כבל USB-C רגיל מ<span class="mic">המיקרופון</span> ל-BB.</li>
+<li>בדיקה: <span class="mic">המיקרופון</span> מופיע באפליקציה, במסך הלוחות.</li>
+</ol></div>
+
+<div class="wire"><h3>dongle_usb · שני הלוחות על BB</h3>
+<div class="diagram">[dongle + antenna] ==USB== [BB] ==USB== [mic]      mic 1 m from the dongle</div>
+<ol>
+<li><span class="dg">הדונגל</span> ב-USB של BB, עם אנטנה חיצונית עומדת אנכית (מחבר U.FL לחוץ עד קליק).</li>
+<li>כמו בציור usb: הספק כבוי וההדק האדום שלו שלוף, <span class="mic">המיקרופון</span> ב-USB ל-BB.</li>
+<li>הנח את <span class="mic">המיקרופון</span> במרחק שהבדיקה מבקשת (בדרך כלל 1 מטר), בלי חפצים ביניהם.</li>
+</ol></div>
+
+<div class="wire"><h3>supply · ספק על משטחי BAT, בלי מודדים</h3>
+<div class="diagram">supply (+) red ------------ BAT+ [mic]
+supply (-) black ---------- BAT- [mic]        USB: only when the app asks</div>
+<ol>
+<li>יציאת הספק כבויה. כוון <bdi>3.90 V</bdi> והגבלת זרם <bdi>0.50 A</bdi>.</li>
+<li>ההדק האדום (+) אל החוט של <bdi>BAT+</bdi>. ההדק השחור (−) אל החוט של <bdi>BAT−</bdi>. אם מודד A כבר בטור מבדיקה קודמת, הוא יכול להישאר.</li>
+<li>הדלק את היציאה. אם הספק עובר ל-CC (הגבלת זרם), כבה מיד ובדוק את החיבורים.</li>
+</ol></div>
+
+<div class="wire"><h3>supply_meters · ספק, מודד A בטור, מודד B במקביל</h3>
+<div class="diagram">supply (+) red --> [meter A: mA jack ... COM] --> BAT+ [mic]
+supply (-) black ------------------------------> BAT- [mic]
+                     [meter B: V jack on BAT+, COM on BAT-]   (parallel)</div>
+<ol>
+<li>יציאת הספק כבויה. כוון <bdi>3.90 V</bdi> והגבלת זרם <bdi>0.50 A</bdi>.</li>
+<li>מודד A (זרם): חוט שחור בשקע COM, חוט אדום בשקע mA (לא 10A). החוגה על DC mA, בטווח <bdi>200 mA</bdi> או <bdi>400 mA</bdi>.</li>
+<li>ההדק האדום (+) של הספק אל החוט האדום של מודד A. החוט השחור של מודד A אל החוט של <bdi>BAT+</bdi>.</li>
+<li>ההדק השחור (−) של הספק ישירות אל החוט של <bdi>BAT−</bdi>.</li>
+<li>מודד B (מתח): החוגה על DC V. קצה אדום על <bdi>BAT+</bdi>, קצה שחור על <bdi>BAT−</bdi>.</li>
+<li>בדיקה לפני הדלקה: עקוב אחרי המסלול. ספק +, מודד A, <bdi>BAT+</bdi>, הלוח, <bdi>BAT−</bdi> ובחזרה לספק −. מעגל אחד, בלי הסתעפות.</li>
+<li>הדלק את היציאה. מודד B צריך להראות 3.85 עד <bdi>3.95 V</bdi>.</li>
+<li>אם מודד A מראה OL (חריגה): כבה את הספק, העבר את החוט האדום לשקע 10A ואת החוגה ל-DC A.</li>
+<li>קרא את המודדים רק כשה-USB מנותק.</li>
+</ol></div>
+
+<div class="wire"><h3>scope · כמו supply_meters, ועוד סקופ</h3>
+<div class="diagram">... supply_meters ...
+scope CH1: probe tip on BAT+, probe ground clip on BAT- (ONLY on BAT-)</div>
+<ol>
+<li>חבר ספק ומודד B כמו בציור supply_meters. מודד A לא חובה.</li>
+<li>קצה הפרוב של ערוץ 1 על <bdi>BAT+</bdi>. תפסנית האדמה של הפרוב על <bdi>BAT−</bdi> בלבד: אדמת הסקופ מחוברת להארקה, ועל <bdi>BAT+</bdi> היא עלולה לעשות קצר.</li>
+<li>מתג הפרוב ב-x1, או ב-x10 עם הגדרת x10 גם בסקופ. שניהם חייבים להתאים.</li>
+<li>סקופ: DC coupling, <bdi>1 V/div</bdi>, <bdi>2 ms/div</bdi>, טריגר Falling. רמת הטריגר כתובה בכרטיס של הבדיקה.</li>
+<li>בבדיקה b02 הסוללה מחליפה את הספק, בלי מודד A בטור.</li>
+</ol></div>
+
+<div class="wire"><h3>radio · <span class="mic">מיקרופון</span> רחוק מ-BB</h3>
+<div class="diagram">[BB] ==USB== [dongle + antenna]   ~~~ N meters ~~~   [mic + antenna] <- supply or LiPo on BAT</div>
+<ol>
+<li><span class="dg">הדונגל</span> ב-USB של BB, עם אנטנה עומדת אנכית. אנטנה חיצונית מחוברת גם ל<span class="mic">מיקרופון</span>.</li>
+<li>ל<span class="mic">מיקרופון</span> אין שום כבל ל-BB: נתק את ה-USB שלו.</li>
+<li>חשמל: ספק על חוטי BAT (כמו בציור supply), או סוללת LiPo. לפני שמחברים סוללה, מדוד אותה במודד B: יותר מ-<bdi>3.8 V</bdi>.</li>
+<li>הנח את <span class="mic">המיקרופון</span> במרחק שהבדיקה מבקשת.</li>
+<li>בדיקה: האפליקציה מראה ש<span class="mic">המיקרופון</span> מחובר ל<span class="dg">דונגל</span> ברדיו.</li>
+</ol></div>
+
+<div class="wire"><h3>battery · סוללת LiPo דרך מודד A</h3>
+<div class="diagram">LiPo (+) red --> [meter A: mA jack ... COM] --> BAT+ [mic]
+LiPo (-) black ------------------------------> BAT- [mic]      (connect this one last)</div>
+<ol>
+<li>נתק את ה-USB ואת חוטי הספק מ<span class="mic">המיקרופון</span>.</li>
+<li>מדוד את הסוללה במודד B (DC V): יותר מ-<bdi>3.8 V</bdi>.</li>
+<li>מודד A: חוט שחור ב-COM, חוט אדום ב-mA, החוגה על DC mA.</li>
+<li>אדום של הסוללה אל החוט האדום של מודד A. החוט השחור של מודד A אל החוט של <bdi>BAT+</bdi>.</li>
+<li>אחרון: שחור של הסוללה אל החוט של <bdi>BAT−</bdi>. בדוק פעמיים את הקוטביות לפני החיבור.</li>
+<li>אל תיגע בשני חוטי הסוללה זה בזה: LiPo נותנת זרם גבוה מאוד בקצר.</li>
+<li>בבדיקה b03 (טעינה) הזרם זורם הפוך, ומודד A מראה מינוס. זה תקין.</li>
+</ol></div>
+
+<h2 class="pb">5. איך מריצים בדיקה</h2>
+<ol>
+<li>במסך "בדיקות" בחר בדיקה. למעלה: למה היא חשובה, מה צריך על השולחן והציור.</li>
+<li>לחץ <b>התחל</b>. מכאן כרטיס אחד בכל פעם: עשה את מה שכתוב ולחץ <b>הבא</b>. כרטיסים של USB או רדיו ממשיכים לבד כשהאפליקציה מזהה את השינוי.</li>
+<li>בזמן הספירה לאחור קרא את המודד וזכור את הממוצע. בסוף הצעד מופיע טופס: הקלד את הערכים ולחץ "שמור".</li>
+<li>אם הגדרה לא אושרה, מופיעות שלוש אפשרויות: נסה שוב, דלג על הצעד או עצור.</li>
+<li>כל ריצה נשמרת בנפרד ולא נדרסת. במסך "תוצאות" אפשר להשוות ריצות ולהוריד CSV.</li>
 </ol>
 
-<h3>מה נמדד אוטומטית</h3>
-<table>
-<tr><th>שמע</th><td>רמה ופיק (dBFS), רצפת רעש, SNR, THD (בטון 1 kHz), תגובת תדר ב-125 Hz עד 6 kHz יחסית ל-1k (בסוויפ), DC, דגימות ברוויה, השהיה (בקליקים)</td></tr>
-<tr><th>רדיו</th><td>קצב (kbps), אובדן %, חבילות שאבדו, נפילות (כמות וארוכה ביותר ב-ms), ריצוד, RSSI ממוצע ומינימום, RTT</td></tr>
-<tr><th>לוח</th><td>טמפרטורת המשדר, heap פנוי</td></tr>
-<tr><th>ידני (אתה)</th><td>mA ממוצע, mA פיק, µA בשינה, V, שקיעת מתח, מרחק, מכשול, ציון 1–5, הערות</td></tr>
-</table>
-
-<h2 class="pb">5. מסך "חי": ניסוי חופשי</h2>
-<img src="img/3-live.png"><div class="cap">כל הגדרה נשלחת מיד ללוח. גרפים של 60 שניות</div>
-<ul>
-<li>שינוי חופשי של כל פרמטר: link, rate, codec, frame_ms, txpwr, cpu, gain, wifi_ps, ch, ble_phy, stream, src, radio, sleep, led.</li>
-<li><b>שמע ברמקולים</b>: האזנה חיה. <b>הקלט WAV</b>: הקלטה חופשית. <b>שמור כתוצאה חופשית</b>: צילום מצב עם כל ההגדרות וההערה שלך.</li>
-<li><code>src = tone</code> שולח טון פנימי מושלם מהלוח, בלי מיקרופון. כך בודקים את הרדיו בלי השפעה אקוסטית.</li>
-</ul>
-
-<h2>6. מסך "תוצאות"</h2>
-<img src="img/4-results.png"><div class="cap">כל הריצות, עם סינון לפי שלב, בדיקה ולוח</div>
-<ul>
-<li>סמן כמה ריצות ובחר מדד. מתקבל גרף השוואה: המדד מול ערך הסוויפ, למשל RSSI מול txpwr או אובדן מול מרחק.</li>
-<li><b>⬇ CSV</b> מוריד קובץ שנפתח ישר באקסל (עם עברית): שורה לכל צעד, עם הגדרות, מספרים אוטומטיים, הזנות ידניות, לוח וזמן.</li>
-<li>הקבצים עצמם: <code>results\&lt;תאריך&gt;\&lt;בדיקה&gt;-&lt;שעה&gt;\</code> מכיל <code>run.json</code> וקובץ WAV לכל צעד.</li>
-</ul>
-
-<h2 class="pb">7. 46 הבדיקות</h2>
+<h2>6. 47 הבדיקות</h2>
 <table>
 <tr><th>שלב</th><th>בדיקות</th><th>מה בודקים</th></tr>
-<tr><td>1 · חשמל בסיסי</td><td>6</td><td>זרם בסיס עם רדיו כבוי, תדר CPU, זרם הדלקה, stream ו-LED, שינה light/deep, הזנה מ-BAT מול USB</td></tr>
-<tr><td>2 · מיקרופון ואקוסטיקה</td><td>9</td><td>רעש עצמי, הגבר/רוויה/DC, רמה מקסימלית, תגובת תדר, כיוון, דיבור ממטר, רעש רדיו שנכנס למיקרופון (txpwr, רדיו כבוי/דולק), רצפה דיגיטלית</td></tr>
-<tr><td>3 · קודק וקצב</td><td>7</td><td>מטריצת קודקים ב-8/16/32 kHz, קודקים על דיבור, קצב דגימה מול עומס, גודל מסגרת, תדר CPU בשידור</td></tr>
-<tr><td>4 · רדיו ופרוטוקול</td><td>9</td><td>ESP-NOW / UDP / TCP / BLE, קישורים תחת עומס, BLE 1M/2M, WiFi power-save, ערוצים, עומס בערוץ, השהיה, זמן חיבור מחדש, הספק מול זרם</td></tr>
-<tr><td>5 · טווח ואנטנה</td><td>9</td><td>טווח קו ראייה לכל קישור, הספק ב-10 מ', אנטנה מחוברת/מנותקת, כיוון אנטנה, חסימת גוף, קירות, מיקום הדונגל</td></tr>
-<tr><td>6 · סוללה ויציבות</td><td>6</td><td>מתח יורד 4.2 עד 2.8 V, שקיעת LiPo קטנה, זרם טעינה, 30 דקות רצוף, יחידה מול יחידה, פרופיל חסכוני ב-10 מ'</td></tr>
+<tr><td>0 · הכנה</td><td>1</td><td>בדיקת חיבור: ספק, מודדים וניתוק USB</td></tr>
+<tr><td>1 · חשמל בסיסי</td><td>6</td><td>זרם בסיס עם רדיו כבוי, תדר CPU, הדלקה (סקופ), שידור מול המתנה, שינה light/deep, הזנה מ-BAT מול USB</td></tr>
+<tr><td>2 · מיקרופון ואקוסטיקה</td><td>9</td><td>רעש עצמי, הגבר ורוויה, רמה מרבית, תגובת תדר, כיוון, דיבור ממטר, רעש רדיו במיקרופון, רצפה דיגיטלית</td></tr>
+<tr><td>3 · קודק וקצב</td><td>7</td><td>קודקים ב-8, 16 ו-<bdi>32 kHz</bdi>, קודקים על דיבור, קצב דגימה, גודל מסגרת, תדר CPU בשידור</td></tr>
+<tr><td>4 · רדיו ופרוטוקול</td><td>9</td><td>ESP-NOW / UDP / TCP / BLE, עומס, BLE 1M/2M, חיסכון חשמל של WiFi, ערוצים, עומס בערוץ, השהיה, חיבור מחדש, הספק מול זרם</td></tr>
+<tr><td>5 · טווח ואנטנה</td><td>9</td><td>טווח בחוץ לכל קישור, הספק ב-10 מטר, אנטנה מחוברת או לא, כיוון, חסימת גוף, קירות, מיקום הדונגל</td></tr>
+<tr><td>6 · סוללה ויציבות</td><td>6</td><td>מתח יורד מ-4.2 עד <bdi>2.8 V</bdi>, שקיעת LiPo, זרם טעינה, 30 דקות רצוף, לוח מול לוח, פרופיל חסכוני</td></tr>
 </table>
-<h3>סדר עבודה מומלץ</h3>
-<p>1 ← 2 ← 3 ← 4 ← 5 ← 6. קודם מוצאים מה הלוח צורך "נקי" ואיזו איכות שמע מספיקה לך. רק אחר כך בודקים טווח, ורק לקונפיגורציות שעדיין רלוונטיות. ככה לא מבזבזים זמן על בדיקות טווח לקונפיגורציות שממילא נפסלות בגלל הזרם.</p>
+<p><b>ממתינות לציוד:</b> p06 (מד USB), r05 (אפליקציית WiFi Analyzer), r06 (ראוטר בערוץ 6), a09 (כבל USB מאריך). אפשר לדלג עליהן.</p>
+<p><b>סדר מומלץ:</b> 0 ← 1 ← 2 ← 3 ← 4 ← 5 ← 6. קודם מוצאים כמה הלוח צורך ואיזו איכות שמע מספיקה. רק אחר כך בודקים טווח.</p>
 
-<h2>8. טיפים למדידה</h2>
+<h2>7. טיפים למדידה</h2>
 <ul>
-<li><b>מד זרם:</b> ספק מעבדה 3.8–4.0 V ישירות על פדי BAT+/BAT- בגב המשדר, עם המד בטור, ולא דרך USB-C. ככה נמדדת גם יעילות הרגולטור, כמו שסוללה תרגיש.</li>
-<li><b>בדיקות "רדיו כבוי"</b> (<code>radio 0</code>): שלח אותן כשהמשדר מחובר ב-USB, ואז נתק את ה-USB ומדוד. ברדיו, פקודה כזו תתבטל לבד אחרי 10 שניות (מנגנון הביטחון).</li>
-<li><b>אנטנה מנותקת:</b> רק בהספק נמוך ולזמן קצר. לפלט RF בלי עומס לא טוב לפעול בהספק מלא.</li>
-<li><b>מיקרופון:</b> אותו רמקול, אותו מרחק ואותה עוצמה בכל הבדיקות. רצוי לכייל פעם אחת עם מד SPL (גם אפליקציה בטלפון מספיקה) ולרשום בהערות.</li>
-<li>שינוי הגדרה נכנס לתוקף רק אחרי <code>apply</code>. התוכנה שולחת אותו אוטומטית בכל צעד, יחד עם כל ההגדרות, כך שבדיקה קודמת לא משאירה שאריות.</li>
+<li><b>זרם קופצני:</b> בשידור WiFi הזרם קופץ. הסתכל 10 עד 15 שניות והערך ממוצע.</li>
+<li><b>מתח לפי מודד B:</b> מודד A מוריד קצת מתח בעצמו. כשבדיקה מבקשת מתח מסוים (b01), כוון את הספק עד שמודד B מראה אותו.</li>
+<li><b>לעולם לא מעל <bdi>4.20 V</bdi></b> על משטחי BAT: זה המתח המרבי של LiPo.</li>
+<li><b>אנטנה:</b> מנתקים ומחברים U.FL רק כשהלוח כבוי. שידור בלי אנטנה מחזיר הספק לשבב.</li>
+<li><b>שמע:</b> אותו רמקול, אותו מרחק ואותה עוצמה בכל הבדיקות.</li>
 </ul>
 
-<h2>9. מה נבדק ומה עדיין לא</h2>
+<h2>8. מה נבדק ומה עדיין לא</h2>
 <table>
-<tr><th>נבדק</th><td>ה-firmware מתקמפל (35% flash, 21% RAM). review נפרד של ה-firmware: 4 באגים תוקנו. בדיקות ניתוח שמע על אותות סינתטיים. מבחן מקצה לקצה במצב הדגמה: כל ה-API, ריצה מלאה, WAV, CSV. ה-UI נבדק בדפדפן מול השרת האמיתי במצב הדגמה.</td></tr>
-<tr><th>לא נבדק עדיין</th><td>שום דבר על לוחות אמיתיים: הצריבה בפועל, PDM בקצבים 8/22/44 kHz, WiFi/BLE/ESP-NOW באוויר, החלפת קישורים חוזרת (בעיקר BLE), light sleep (ה-USB מתנתק), CPU 80 MHz עם רדיו.</td></tr>
-<tr><th>ידוע</th><td>דגם הלוח מוצג כ-unknown בלוחות אמיתיים (ה-firmware לא מדווח Sense או רגיל). כשמשנים קישור, המשדר עלול לבחור את הדונגל הראשון ששמע, אם יש שניים בסביבה. ב-ESP-NOW קצב 44.1 kHz pcm16 צפוי לאבד חבילות, וזו מדידה אמיתית ולא באג.</td></tr>
-<tr><th>בחוץ בגרסה 0.1</th><td>קודק Opus, BLE Coded PHY (טווח ארוך), כתיבה ישירה ל-Google Sheets, תמיכה ב-nRF52840. אפשר להוסיף בהמשך.</td></tr>
+<tr><th>נבדק</th><td>הקושחה מתקמפלת. ניתוח השמע נבדק על אותות סינתטיים. במצב הדגמה נבדקה ריצה מלאה מקצה לקצה, כולל חיבור וניתוק USB.</td></tr>
+<tr><th>לא נבדק עדיין</th><td>שום דבר על לוחות אמיתיים: צריבה בפועל, רדיו באוויר, מדידות זרם, שינה.</td></tr>
 </table>
 
-<h2>10. איפה הכל</h2>
+<h2>9. איפה הכול</h2>
 <ul>
 <li>קוד: GitHub <code>noamsolomon123/xiao-audio-lab</code> (פרטי). במחשב הבית: <code>C:\dev\xiao-audio-lab</code>.</li>
-<li>הגדרות ה-firmware המלאות, פרוטוקול ה-USB וה-API: <code>docs/superpowers/specs/2026-12-06-xiao-audio-lab-design.md</code>.</li>
+<li>אפיון: <code>docs/superpowers/specs/</code>. רשימת הבדיקות: <code>src/tests.json</code>.</li>
 </ul>
 </body></html>
