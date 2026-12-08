@@ -638,10 +638,10 @@ public class XDemoWorld {
   XDemoBoard Rx { get { foreach (var b in Boards) if (b.RoleNow == "rx" && !Off(b)) return b; return null; } }
   bool Off(XDemoBoard b) { return XLab.NowMs < b.OffUntil || (b.Mic && !MicPowered); }
 
-  // simulated bench: the mic's USB cable and the bench supply. Powered by the supply, or by USB 5 V when the
-  // cable is a regular one (the cut cable carries data only). Visible on USB = USB in and powered.
+  // simulated bench: the mic's (regular) USB cable and the bench supply. Powered by the supply or by USB 5 V.
+  // Visible on USB = USB in and powered.
   public volatile bool UsbOn = true, SupplyOn = true, Deaf = false;
-  public bool MicPowered { get { return SupplyOn || (UsbOn && lab.Cable == "regular"); } }
+  public bool MicPowered { get { return SupplyOn || UsbOn; } }
   public bool MicVisible { get { return UsbOn && MicPowered; } }
   bool wasPowered = true, wasVisible = true;
   void SimTick() {
@@ -856,8 +856,7 @@ public class XLab {
   public string Cli = "", Fqbn = "", BuildDir = "", SketchDir = "";
   public bool Demo; public int HttpPort; public int SettleMs = 2000; public bool SettleForce; public int ConfirmMs = 8000;
   public volatile bool QuitRequested;
-  public volatile string Cable = "cut";      // mic USB cable: cut (5 V wire cut, data only) | regular
-  public XDemoWorld World;
+ public XDemoWorld World;
   readonly Dictionary<string, XBoard> boards = new Dictionary<string, XBoard>();
   readonly HashSet<string> flashing = new HashSet<string>();
   public XFlash Flash;
@@ -911,14 +910,10 @@ public class XLab {
   // ---- settings (results/settings.json) ----
   string SettingsFile { get { return Path.Combine(ResultsDir, "settings.json"); } }
   void LoadSettings() {
-    try { if (File.Exists(SettingsFile)) { var d = XJson.Obj(File.ReadAllText(SettingsFile, Encoding.UTF8)); string c = XJson.S(d, "cable"); if (c == "cut" || c == "regular") Cable = c; } } catch { }
+    // v0.3: no settings left (the cut-cable switch is gone). An old settings.json (cable: cut) is read and ignored.
   }
-  public Dictionary<string, object> Settings() { var d = new Dictionary<string, object>(); d["cable"] = Cable; return d; }
+  public Dictionary<string, object> Settings() { return new Dictionary<string, object>(); }
   public string SetSettings(Dictionary<string, object> b) {
-    if (b.ContainsKey("cable")) {
-      string c = XJson.S(b, "cable"); if (c != "cut" && c != "regular") return "cable \u05d7\u05d9\u05d9\u05d1 \u05dc\u05d4\u05d9\u05d5\u05ea cut \u05d0\u05d5 regular";
-      Cable = c;
-    }
     try { lock (fileLock) File.WriteAllText(SettingsFile, XJson.Ser(Settings()), new UTF8Encoding(false)); } catch (Exception e) { return "\u05e9\u05de\u05d9\u05e8\u05ea \u05d4\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05e0\u05db\u05e9\u05dc\u05d4: " + e.Message; }
     return "";
   }
@@ -1055,7 +1050,7 @@ public class XLab {
   public bool Running { get { Thread t = runTh; return t != null && t.IsAlive; } }
   Dictionary<string, object> guide; Dictionary<string, object> curSt;
   volatile int cardNo, cardOf, roundNo = 1, roundsN = 1, stepsN = 1, curStepIdx = -1;
-  volatile bool nextReq, retryReq, skipReq;
+  volatile bool nextReq, retryReq, skipReq, skipTestReq;
   static readonly string[] Waits = { "next", "mic_usb_on", "mic_usb_off", "mic_link", "mic_gone" };
 
   public static string TestMode(Dictionary<string, object> test) {
@@ -1068,7 +1063,7 @@ public class XLab {
     if (test != null && test.TryGetValue(key, out v) && v is object[]) foreach (object o in (object[])v) { var c = o as Dictionary<string, object>; if (c != null) l.Add(c); }
     return l;
   }
-  bool CardOn(Dictionary<string, object> c) { string cb = XJson.S(c, "cable"); return cb == "" || cb == Cable; }
+  static bool CardOn(Dictionary<string, object> c) { string cb = XJson.S(c, "cable"); return cb == "" || cb == "regular"; }   // v0.3: always a regular USB cable
   static string CfgVal(Dictionary<string, object> cfg, string k, string def) { return cfg != null && cfg.ContainsKey(k) && cfg[k] != null ? XJson.Val(cfg[k]) : def; }
 
   // before the run: refuse with a Hebrew reason (H5)
@@ -1080,7 +1075,6 @@ public class XLab {
     // a test whose prep cards ask to plug in / power the mic waits for it itself
     foreach (var c in Cards(test, "prep")) { string w = XJson.S(c, "wait"); if (CardOn(c) && (w == "mic_usb_on" || w == "mic_link")) return ""; }
     if (mode == "usb" && !MicOnUsb()) return "\u05d4\u05de\u05d9\u05e7\u05e8\u05d5\u05e4\u05d5\u05df \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05d1-USB. \u05d7\u05d1\u05e8 \u05d0\u05d5\u05ea\u05d5 \u05d5\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1";
-    if (mode == "power" && Cable == "cut" && !MicOnUsb()) return "\u05d4\u05de\u05d9\u05e7\u05e8\u05d5\u05e4\u05d5\u05df \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0 \u05d1-USB. \u05d1\u05db\u05d1\u05dc \u05d4\u05d7\u05ea\u05d5\u05da: \u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d4\u05e1\u05e4\u05e7, \u05d7\u05d1\u05e8 \u05d0\u05ea \u05d4-USB \u05d5\u05e0\u05e1\u05d4 \u05e9\u05d5\u05d1";
     if (mode == "radio" && !MicLinked() && !MicOnUsb()) return "\u05d4\u05de\u05d9\u05e7\u05e8\u05d5\u05e4\u05d5\u05df \u05dc\u05d0 \u05de\u05d7\u05d5\u05d1\u05e8 \u05d3\u05e8\u05da \u05d4\u05d3\u05d5\u05e0\u05d2\u05dc. \u05d4\u05d3\u05dc\u05e7 \u05d0\u05d5\u05ea\u05d5 \u05d5\u05d7\u05db\u05d4 \u05e9\u05d9\u05ea\u05d7\u05d1\u05e8";
     return "";
   }
@@ -1090,7 +1084,7 @@ public class XLab {
     if (!IdRx.IsMatch(testId ?? "")) return "\u05de\u05d6\u05d4\u05d4 \u05d1\u05d3\u05d9\u05e7\u05d4 \u05dc\u05d0 \u05ea\u05e7\u05d9\u05df";
     var test = FindTest(testId); if (test == null) return "\u05d1\u05d3\u05d9\u05e7\u05d4 \u05dc\u05d0 \u05e7\u05d9\u05d9\u05de\u05ea: " + testId;
     string pf = Preflight(test); if (pf != "") return pf;
-    stopReq = false; nextReq = false; retryReq = false; skipReq = false;
+    stopReq = false; nextReq = false; retryReq = false; skipReq = false; skipTestReq = false;
     DateTime now = DateTime.Now;
     string rel = now.ToString("yyyy-MM-dd", IC) + "/" + testId + "-" + now.ToString("HHmmss", IC);
     string dir = Path.Combine(ResultsDir, rel.Replace('/', Path.DirectorySeparatorChar));
@@ -1099,7 +1093,7 @@ public class XLab {
     var run = new Dictionary<string, object>();
     run["id"] = rel; run["testId"] = testId; run["title"] = XJson.S(test, "title"); run["stage"] = test.ContainsKey("stage") ? test["stage"] : null;
     run["started"] = now.ToString("yyyy-MM-ddTHH:mm:ss", IC); run["ended"] = null; run["state"] = "running";
-    run["mode"] = TestMode(test); run["cable"] = Cable;
+    run["mode"] = TestMode(test);
     run["params"] = test.ContainsKey("params") ? test["params"] : new Dictionary<string, object>();
     run["sweep"] = test.ContainsKey("sweep") ? test["sweep"] : null;
     run["manual_sweep"] = test.ContainsKey("manual_sweep") ? test["manual_sweep"] : null;
@@ -1128,6 +1122,30 @@ public class XLab {
   public string Retry() { var g = guide; if (!Running || g == null || XJson.S(g, "kind") != "error") return "\u05d0\u05d9\u05df \u05e9\u05d2\u05d9\u05d0\u05d4 \u05e9\u05de\u05de\u05ea\u05d9\u05e0\u05d4 \u05dc\u05ea\u05e9\u05d5\u05d1\u05d4"; retryReq = true; return ""; }
   public string Skip() { var g = guide; if (!Running || g == null || XJson.S(g, "kind") != "error") return "\u05d0\u05d9\u05df \u05e9\u05d2\u05d9\u05d0\u05d4 \u05e9\u05de\u05de\u05ea\u05d9\u05e0\u05d4 \u05dc\u05ea\u05e9\u05d5\u05d1\u05d4"; skipReq = true; return ""; }
   public void StopRun() { stopReq = true; Thread t = runTh; if (t != null) t.Join(5000); }
+  // POST /api/skip-test {testId}: the running test ends as "skipped" (the board is put back like the normal finish:
+  // plug back + defaults for power tests); a test that is not running gets a "skipped" run record of its own.
+  // A second skip while the skipped test is still putting the board back cuts that short.
+  public string SkipTest(string testId) {
+    var cur = Run;
+    if (Running && cur != null) {
+      if (!string.IsNullOrEmpty(testId) && XJson.S(cur, "testId") != testId) return "\u05d1\u05d3\u05d9\u05e7\u05d4 \u05d0\u05d7\u05e8\u05ea \u05e8\u05e6\u05d4 \u05e2\u05db\u05e9\u05d9\u05d5";
+      skipTestReq = true; stopReq = true; return "";
+    }
+    if (!IdRx.IsMatch(testId ?? "")) return "\u05de\u05d6\u05d4\u05d4 \u05d1\u05d3\u05d9\u05e7\u05d4 \u05dc\u05d0 \u05ea\u05e7\u05d9\u05df";
+    var test = FindTest(testId); if (test == null) return "\u05d1\u05d3\u05d9\u05e7\u05d4 \u05dc\u05d0 \u05e7\u05d9\u05d9\u05de\u05ea: " + testId;
+    DateTime now = DateTime.Now;
+    string rel = now.ToString("yyyy-MM-dd", IC) + "/" + testId + "-" + now.ToString("HHmmss", IC);
+    string dir = Path.Combine(ResultsDir, rel.Replace('/', Path.DirectorySeparatorChar));
+    for (int i = 2; Directory.Exists(dir); i++) { rel = now.ToString("yyyy-MM-dd", IC) + "/" + testId + "-" + now.ToString("HHmmss", IC) + "-" + i; dir = Path.Combine(ResultsDir, rel.Replace('/', Path.DirectorySeparatorChar)); }
+    Directory.CreateDirectory(dir);
+    var run = new Dictionary<string, object>();
+    run["id"] = rel; run["testId"] = testId; run["title"] = XJson.S(test, "title"); run["stage"] = test.ContainsKey("stage") ? test["stage"] : null;
+    run["started"] = now.ToString("yyyy-MM-ddTHH:mm:ss", IC); run["ended"] = run["started"]; run["state"] = "skipped";
+    run["mode"] = TestMode(test); run["params"] = test.ContainsKey("params") ? test["params"] : new Dictionary<string, object>();
+    run["notes"] = ""; run["boards"] = BoardsInfo(); run["steps"] = new List<object>();
+    SaveRun(run);
+    return "";
+  }
 
   Dictionary<string, object> BoardsInfo() {
     var d = new Dictionary<string, object>();
@@ -1281,8 +1299,8 @@ public class XLab {
 
   void RunLoop(Dictionary<string, object> run, string dir, Dictionary<string, object> test) {
     var steps = (List<object>)run["steps"];
+    string mode = TestMode(test);
     try {
-      string mode = TestMode(test);
       var pars = run["params"] as Dictionary<string, object> ?? new Dictionary<string, object>();
       var sweep = run["sweep"] as Dictionary<string, object>;
       var values = new List<object>(); string skey = null;
@@ -1295,14 +1313,13 @@ public class XLab {
       var manual = new List<string>(); object mo;
       if (test.TryGetValue("manual", out mo) && mo is object[]) foreach (object o in (object[])mo) { string f = Convert.ToString(o, IC); if (Array.IndexOf(ManualKeys, f) >= 0) manual.Add(f); }
       bool record = !(test.ContainsKey("record") && test["record"] is bool && !(bool)test["record"]);
-      bool unplug = Flag(test, "needs_usb_unplug");
       double settleS = XJson.D(test, "settle_s"); double settleMs = SettleForce || double.IsNaN(settleS) ? SettleMs : settleS * 1000;
       string signal = XJson.S(run, "signal"); double stepS = Convert.ToDouble(run["step_s"], IC);
       int total = mvals.Count * values.Count, rounds = roundsN; stepsN = total;
       int on = 0; foreach (var c in prep) if (CardOn(c)) on++;
       int eachOn = 0; foreach (var c in each) if (CardOn(c)) eachOn++;
       int finOn = 0; foreach (var c in finish) if (CardOn(c)) finOn++;
-      bool plugs = mode == "power" && (Cable == "regular" || unplug);
+      bool plugs = mode == "power";
       cardOf = on + rounds * (total * (eachOn + (manual.Count > 0 ? 1 : 0) + (plugs ? 2 : 0)) + (mkey != null && eachOn == 0 ? mvals.Count : 0)) + finOn + (plugs ? 1 : 0);
 
       // radio test with the mic still on USB: put it on the test's radio link (and save) before the prep cards
@@ -1349,7 +1366,7 @@ public class XLab {
             if (!ErrorCard(err, val)) break;
           }
           if (err != "") { lock (run) st["err"] = err; SaveRun(run); continue; }
-          if (mode == "power" && (Cable == "regular" || unplug)) Card("auto", "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4-USB \u05de{mic}", "mic_usb_off", null, val);
+          if (mode == "power") Card("auto", "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4-USB \u05de{mic}", "mic_usb_off", null, val);
 
           RunPhase = "settle"; Countdown(settleMs, "\u05de\u05de\u05ea\u05d9\u05df \u05e9\u05d4\u05de\u05d3\u05d9\u05d3\u05d4 \u05ea\u05ea\u05d9\u05d9\u05e6\u05d1", val, null);
 
@@ -1387,7 +1404,7 @@ public class XLab {
         }
       }
       foreach (var c in finish) CatalogCard(c, null);
-      if (mode == "power" && (Cable == "regular" || unplug) && !MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d1\u05d7\u05d6\u05e8\u05d4 \u05d0\u05ea \u05d4-USB \u05dc{mic}", "mic_usb_on", null, null);
+      if (mode == "power" && !MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d1\u05d7\u05d6\u05e8\u05d4 \u05d0\u05ea \u05d4-USB \u05dc{mic}", "mic_usb_on", null, null);
       if (mode == "power") {                // restore defaults (radio 1, stream 1, ...) + save
         RunPhase = "restore"; phaseEndsMs = NowMs + ConfirmMs;
         SetGuide("countdown", "\u05de\u05d7\u05d6\u05d9\u05e8 \u05d0\u05ea {mic} \u05dc\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05d4\u05e8\u05d2\u05d9\u05dc\u05d5\u05ea", "countdown", null, null, "");
@@ -1396,6 +1413,22 @@ public class XLab {
       int ok = 0; lock (run) foreach (object o in steps) if (XJson.S(o as Dictionary<string, object>, "err") == "") ok++;
       lock (run) run["state"] = steps.Count > 0 && ok == 0 ? "failed" : "done";
     } catch (XStop) {
+      if (skipTestReq && !shutdown) {
+        // skipped: a step that measured nothing is dropped, finished steps stay; then the board goes back to normal
+        lock (run) { var s = curSt; if (s != null && s["metrics"] == null && steps.Contains(s)) steps.Remove(s); curSt = null; curStepIdx = -1; }
+        SaveRun(run);
+        stopReq = false; skipTestReq = false;
+        try {
+          if (mode == "power") {
+            RunStep = 0;
+            if (!MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d1\u05d7\u05d6\u05e8\u05d4 \u05d0\u05ea \u05d4-USB \u05dc{mic}", "mic_usb_on", null, null);
+            RunPhase = "restore"; phaseEndsMs = NowMs + ConfirmMs;
+            SetGuide("countdown", "\u05de\u05d7\u05d6\u05d9\u05e8 \u05d0\u05ea {mic} \u05dc\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05d4\u05e8\u05d2\u05d9\u05dc\u05d5\u05ea", "countdown", null, null, "");
+            string e = SendConfig(Defaults(), true); if (e != "") Note("\u05e9\u05d7\u05d6\u05d5\u05e8 \u05d1\u05e8\u05d9\u05e8\u05ea \u05de\u05d7\u05d3\u05dc: " + e);
+          }
+        } catch (Exception) { }   // a second skip / stop cuts the restore short
+        lock (run) run["state"] = "skipped";
+      } else
       lock (run) { run["state"] = "stopped"; var s = curSt; if (s != null && XJson.S(s, "err") == "") s["err"] = "\u05e0\u05e2\u05e6\u05e8"; }
     } catch (Exception e) { lock (run) { run["state"] = "error"; run["err"] = e.Message; } RunMsg = e.Message; HostLog("run: " + e); }
     finally {
@@ -1465,7 +1498,7 @@ public class XLab {
     double left = Math.Max(0, Math.Round((phaseEndsMs - NowMs) / 1000, 1));
     lock (run) {
       d["id"] = run["id"]; d["testId"] = run["testId"]; d["title"] = run["title"]; d["state"] = run["state"];
-      d["mode"] = run.ContainsKey("mode") ? run["mode"] : null; d["cable"] = Cable;
+      d["mode"] = run.ContainsKey("mode") ? run["mode"] : null;
       d["step"] = RunStep; d["steps"] = stepsN; d["round"] = roundNo; d["rounds"] = roundsN;
       d["phase"] = RunPhase; d["secsLeft"] = RunPhase == "settle" || RunPhase == "record" || RunPhase == "measure" || RunPhase == "config" ? left : 0;
       d["msg"] = RunMsg;
@@ -1552,7 +1585,7 @@ public class XLab {
   }
   public byte[] ExportCsv() {
     var sb = new StringBuilder();
-    var cols = new List<string> { "run", "test", "stage", "title", "time", "tx_board", "rx_board", "step", "round", "sweep_key", "sweep_value", "link", "config" };
+    var cols = new List<string> { "run", "test", "stage", "title", "status", "time", "tx_board", "rx_board", "step", "round", "sweep_key", "sweep_value", "link", "config" };
     cols.AddRange(MetricCols); foreach (int f in XAnalysis.FrPoints) cols.Add("fr_" + f);
     cols.AddRange(ManualKeys); cols.Add("run_notes"); cols.Add("wav"); cols.Add("error");
     sb.Append(string.Join(",", cols)).Append("\r\n");
@@ -1562,10 +1595,19 @@ public class XLab {
       string txn = tx == null ? "" : (XJson.S(tx, "nick").Length > 0 ? XJson.S(tx, "nick") : XJson.S(tx, "mac"));
       string rxn = rx == null ? "" : (XJson.S(rx, "nick").Length > 0 ? XJson.S(rx, "nick") : XJson.S(rx, "mac"));
       var steps = r.ContainsKey("steps") ? r["steps"] as IList : null; if (steps == null) continue;
+      string rstate = XJson.S(r, "state");
+      if (steps.Count == 0) {                // a test skipped before it measured anything: one row, status skipped
+        if (rstate != "skipped") continue;
+        var row0 = new List<string> { Csv(r["id"]), Csv(r["testId"]), Csv(r.ContainsKey("stage") ? r["stage"] : null), Csv(r["title"]), "skipped", Csv(r["started"]), Csv(txn), Csv(rxn) };
+        while (row0.Count < cols.Count) row0.Add("");
+        sb.Append(string.Join(",", row0)).Append("\r\n"); continue;
+      }
       foreach (object so in steps) {
-        var st = (Dictionary<string, object>)so; var m = XJson.Sub(st, "metrics"); var man = XJson.Sub(st, "manual"); var cfg = XJson.Sub(st, "cfg");
+        var st = (Dictionary<string, object>)so;
+        string serr = XJson.S(st, "err");
+        string status = rstate == "skipped" ? "skipped" : serr == "" ? "ok" : rstate == "stopped" && serr == "\u05e0\u05e2\u05e6\u05e8" ? "stopped" : "failed"; var m = XJson.Sub(st, "metrics"); var man = XJson.Sub(st, "manual"); var cfg = XJson.Sub(st, "cfg");
         var row = new List<string>();
-        row.Add(Csv(r["id"])); row.Add(Csv(r["testId"])); row.Add(Csv(r.ContainsKey("stage") ? r["stage"] : null)); row.Add(Csv(r["title"]));
+        row.Add(Csv(r["id"])); row.Add(Csv(r["testId"])); row.Add(Csv(r.ContainsKey("stage") ? r["stage"] : null)); row.Add(Csv(r["title"])); row.Add(status);
         row.Add(Csv(st.ContainsKey("time") ? st["time"] : r["started"])); row.Add(Csv(txn)); row.Add(Csv(rxn));
         row.Add(Csv(st["n"])); row.Add(Csv(st.ContainsKey("round") ? st["round"] : 1)); row.Add(Csv(st.ContainsKey("key") ? st["key"] : null)); row.Add(Csv(st.ContainsKey("value") ? st["value"] : null));
         row.Add(Csv(st.ContainsKey("link") ? st["link"] : null));
@@ -1779,6 +1821,7 @@ public class XWeb {
       case "/api/next": Json(ns, Ok(lab.Next(XJson.Sub(b, "fields")))); return;
       case "/api/retry": Json(ns, Ok(lab.Retry())); return;
       case "/api/skip": Json(ns, Ok(lab.Skip())); return;
+      case "/api/skip-test": Json(ns, Ok(lab.SkipTest(XJson.S(b, "testId")))); return;
       case "/api/demo/usb": case "/api/demo/supply": case "/api/demo/deaf": {
         if (!lab.Demo || lab.World == null) { Json(ns, Ok("\u05e8\u05e7 \u05d1\u05de\u05e6\u05d1 \u05d4\u05d3\u05d2\u05de\u05d4")); return; }
         object ov2; bool on2 = b.TryGetValue("on", out ov2) && ov2 is bool && (bool)ov2;
