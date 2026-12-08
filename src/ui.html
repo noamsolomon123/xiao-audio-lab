@@ -135,6 +135,7 @@ table.rs tr:hover td{background:var(--pa)}
 .gtext.sm{font-size:18px}
 .gbig{font-size:16px;height:48px;padding:0 28px;border-radius:10px}
 .gsec2{height:48px;padding:0 20px;border-radius:10px;font-size:15px}
+.gdone{display:flex;align-items:center;gap:10px;margin:-4px 0 14px;padding:10px 14px;border-radius:10px;border:1px solid var(--ok);color:var(--ok);font-size:15px}.gdone svg{flex:none;width:18px;height:18px}
 .gact{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .gact .sp{flex:1}
 .gwait{display:flex;align-items:center;gap:12px;color:var(--tx2);font-size:16px}
@@ -718,6 +719,9 @@ function wiringSvg(id) {
 }
 function beforeHtml(t) {
   let h = gtopHtml(t) + '<div class="ghead"><h1>' + bidi(t.title) + '</h1></div>';
+  // a finished test opened again (from the list, after a reload): say so first - not a bare start screen
+  const dn = !!S.done[t.id], last = runsFor(t.id)[0];
+  if (dn) h += '<div class="gdone">' + icon('check') + '<span>הבדיקה הזו כבר בוצעה' + (last ? ' (' + esc(fmtTime(last.time)) + ', ' + (last.steps.length === 1 ? 'צעד אחד' : '<bdi class="num">' + last.steps.length + '</bdi> צעדים') + ')' : '') + '. התוצאות למטה, תחת "תוצאות הבדיקה".</span></div>';
   h += '<div class="why" style="font-size:15px">' + gtext(t.why) + '</div>';
   h += '<dl class="gsec">';
   if (t.needs_gear) h += '<dt>דורש ציוד</dt><dd class="warn">' + bidi(t.needs_gear) + ' (עוד אין לך. אפשר לדלג על הבדיקה הזו)</dd>';
@@ -733,8 +737,8 @@ function beforeHtml(t) {
   h += '</dl>';
   if (t.setup && t.setup.length) h += '<details style="margin:-8px 0 14px"><summary class="mu sm">הסבר מלא</summary><ol class="setup">' + t.setup.map((s) => '<li>' + gtext(s) + '</li>').join('') + '</ol></details>';
   const why = runBlock(t);
-  h += '<div class="gact"><button class="pri gbig" id="bRun"' + (why ? ' disabled' : '') + '>' + icon('play') + 'התחל</button>' + (why ? '<span class="reason">' + gtext(why) + '</span>' : '<span class="mu sm">' + ((t.prep || []).length ? 'האפליקציה תגיד לך מה לעשות, צעד אחרי צעד.' : '') + '</span>') +
-    '<span class="sp"></span><button class="gsec2" id="bSkipT">' + icon('skip') + 'דלג על הבדיקה</button></div>';
+  h += '<div class="gact">' + (dn ? '<button class="pri gbig" id="bNextT">' + icon('skip') + 'לבדיקה הבאה</button>' : '') + '<button class="' + (dn ? 'gsec2' : 'pri gbig') + '" id="bRun"' + (why ? ' disabled' : '') + '>' + icon('play') + (dn ? 'הרץ שוב' : 'התחל') + '</button>' + (why ? '<span class="reason">' + gtext(why) + '</span>' : '<span class="mu sm">' + ((t.prep || []).length ? 'האפליקציה תגיד לך מה לעשות, צעד אחרי צעד.' : '') + '</span>') +
+    '<span class="sp"></span>' + (dn ? '' : '<button class="gsec2" id="bSkipT">' + icon('skip') + 'דלג על הבדיקה</button>') + '</div>';
   const w = wiringOf(t); if (w) h += '<div style="margin-top:32px">' + wireHtml(w) + '</div>';
   return h;
 }
@@ -810,6 +814,7 @@ function guideHtml(t, ar) {
   return h;
 }
 function wireGuide(t, ar, running) {
+  const bN = $('bNextT'); if (bN) bN.onclick = () => { S.sel = nextTestId(t.id); renderTree(); renderDetail(); };
   const bR = $('bRun'); if (bR) bR.onclick = async () => { bR.disabled = true; const r = await safe(api.run(t.id), 'ההרצה'); if (!r) bR.disabled = false; poll(); };
   const bS = $('bStop'); if (bS) bS.onclick = async () => { if (!await ask('לעצור את הבדיקה? מה שכבר נמדד נשמר.', 'עצור', 'המשך בבדיקה', true)) return; const r = await safe(api.stop(), 'העצירה'); if (r) toast('הבדיקה נעצרה'); poll(); };
   const one = (id, fn, what) => { const b = $(id); if (b) b.onclick = async () => { document.querySelectorAll('#gcard button').forEach((x) => x.disabled = true); const r = await safe(fn(), what); if (!r) document.querySelectorAll('#gcard button').forEach((x) => x.disabled = false); poll(); }; };
@@ -1309,7 +1314,7 @@ async function init() {
   const cat = await safe(api.catalog(), 'קטלוג');
   if (cat) { S.cat = { stages: cat.stages || [], tests: cat.tests || [] }; for (const t of S.cat.tests) S.byId[t.id] = t; }
   await loadResults();
-  S.sel = S.cat.tests.length ? (S.cat.tests.find((t) => !S.done[t.id]) || S.cat.tests[0]).id : null;
+  { const o = orderedTests(); S.sel = o.length ? (o.find((t) => !S.done[t.id]) || o[0]).id : null; }   // list order (gear-needing tests last)
   renderTree(); renderDetail();
   await poll(); renderDetail(); // state arrived: drop the "no connection" block
   const ar = activeRun(); if (ar) { S.sel = pick(ar, 'testId', 'test'); renderTree(); renderDetail(); }
