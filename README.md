@@ -7,7 +7,21 @@ v0.2 (2026-12-07): **guided mode**. Each test is one instruction card at a time 
 First use: flash both boards → run stage 0 `x00-cable-check` → `x01-usb-bias` → stage 1.
 The PDF guide [docs/XIAO-AUDIO-LAB-guide.pdf](docs/XIAO-AUDIO-LAB-guide.pdf) is from v0.1 (the screens have changed; the app now guides itself).
 
-## Install on the laptop (BB)
+## התקנה ראשונה ב-BB
+פעם אחת בלבד. צריך git ‏(Git for Windows) וגישה לריפו הפרטי ב-GitHub.
+1. פותחים חלון PowerShell או cmd ומריצים:
+   ```
+   cd C:\
+   git clone https://github.com/noamsolomon123/xiao-audio-lab
+   ```
+   נוצרת התיקייה `C:\xiao-audio-lab`.
+2. קיצור דרך בשולחן העבודה: נכנסים לתיקייה, קליק ימני על `START-XIAO-AUDIO-LAB.bat` ← **Show more options** ← **Send to** ← **Desktop (create shortcut)**.
+3. מעכשיו לוחצים רק על הקיצור. הוא מוריד את הגרסה החדשה (`git pull --ff-only`) ופותח את המעבדה. בלי אינטרנט הוא כותב שורה אחת ופותח את הגרסה שכבר יש.
+4. בפעם הראשונה בוחרים **1** (מתקין כלים ובונה קושחה). אחרי עדכון גרסה שוב **1**, אחרת **2**.
+
+התוצאות נשמרות ב-`results\` בתוך התיקייה. git לא נוגע בה, אז העדכון אף פעם לא מתנגש בתוצאות.
+
+## Install on the laptop (BB), without git
 1. Download `XIAO-AUDIO-LAB.bat` into its own folder, e.g. `C:\XiaoAudioLab\` (results are saved next to it, in `results\`).
 2. Right-click → Properties → tick **Unblock** if it shows (file came from the internet).
 3. Double-click → choose **1** (first time: downloads arduino-cli + ESP32 core if not already there from XIAO CAM, ~1 GB, then builds the firmware).

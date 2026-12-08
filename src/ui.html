@@ -674,8 +674,8 @@ function wiringSvg(id) {
   const dongle = () => board(30, 206, false);
   const supply = (lipo) => lipo ? '<rect x="420" y="26" width="124" height="70" rx="10" fill="#2a2620" stroke="' + LN + '"/>' + t(482, 54, 'סוללת LiPo', { c: TXT, fs: 13, w: 500 }) + t(482, 74, '3.7 V', { fs: 11, ltr: 1 }) + jack(452, 96, '+', RED) + jack(512, 96, '−', '#9a9aa2')
     : box(420, 20, 124, 82, 'ספק מעבדה', '') + '<rect x="436" y="46" width="92" height="22" rx="3" fill="#1c1710"/>' + t(482, 62, '3.90 V', { c: '#e3a23b', fs: 13, ltr: 1, w: 500 }) + jack(452, 102, '+', RED) + jack(512, 102, '−', '#9a9aa2');
-  const meterA = () => box(216, 14, 152, 96, 'מולטימטר A', 'זרם, בטור') + jack(250, 96, 'COM', '#9a9aa2') + jack(292, 96, 'mA', RED) + jack(334, 96, 'VΩ');
-  const meterB = () => box(420, 196, 124, 96, 'מולטימטר B', 'מתח, במקביל') + jack(452, 278, 'COM', '#9a9aa2') + jack(512, 278, 'VΩ', RED);
+  const meterA = () => box(216, 14, 152, 96, 'מודד A', 'זרם, בטור') + jack(250, 96, 'COM', '#9a9aa2') + jack(292, 96, 'mA', RED) + jack(334, 96, 'VΩ');
+  const meterB = () => box(420, 196, 124, 96, 'מודד B', 'מתח, במקביל') + jack(452, 278, 'COM', '#9a9aa2') + jack(512, 278, 'VΩ', RED);
   const usbMic = (dash) => wire('M150 70 C200 70 200 160 290 160 L290 198', USB, dash) + t(206, 154, dash ? 'USB: לפי ההוראות' : 'USB-C', { fs: 10 });
   const usbDongle = () => wire('M60 116 L60 198', USB) + t(70, 166, 'USB-C', { fs: 10, a: 'start' });
   const srcX = 452, srcY = (lipo) => lipo ? 96 : 102;
@@ -693,9 +693,9 @@ function wiringSvg(id) {
       t(235, 186, 'רדיו', { fs: 12, c: TXT }) + t(292, 160, 'רחוק מ-BB', { fs: 10 }) + t(482, 130, 'או LiPo', { fs: 10 });
   }
   if (id === 'scope') {
-    s += box(24, 330, 160, 62, 'סקופ', 'פרוב על פין, הארקה ל-BAT−') +
-      wire('M184 352 C220 352 226 240 236 232', '#e3a23b') + '<circle cx="236" cy="232" r="4" fill="#e3a23b"/>' + t(222, 250, 'פין', { fs: 10 }) +
-      wire('M184 372 C260 380 330 370 326 294', BLK) + t(250, 390, 'תפס הארקה', { fs: 10 });
+    s += box(24, 330, 160, 62, 'סקופ, ערוץ 1', 'קצה על BAT+, אדמה על BAT−') +
+      wire('M184 352 C230 352 250 330 262 292', '#e3a23b') + '<circle cx="262" cy="290" r="4" fill="#e3a23b"/>' + t(214, 330, 'קצה הפרוב', { fs: 10 }) +
+      wire('M184 372 C260 384 330 372 326 294', BLK) + t(300, 392, 'תפסנית אדמה', { fs: 10 }) + t(482, 130, 'או LiPo', { fs: 10 });
   }
   return '<svg class="dg" viewBox="0 0 560 ' + H + '" role="img" aria-label="שרטוט חיבור">' + s + '</svg>';
 }
