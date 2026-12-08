@@ -914,7 +914,7 @@ public class XLab {
   public volatile bool ShortCards = true;
   void LoadSettings() {
     try { if (File.Exists(SettingsFile)) { var d = XJson.Obj(File.ReadAllText(SettingsFile, Encoding.UTF8)); object v; if (d != null && d.TryGetValue("short", out v) && v is bool) ShortCards = (bool)v;
-      if (d != null) { string s = XJson.S(d, "supply"), p = XJson.S(d, "place"); if (s == "on" || s == "off") SupplyTold = s; if (p == "bank" || p == "bench") PlaceTold = p; } } } catch { }
+      if (d != null) { string s = XJson.S(d, "supply"), p = XJson.S(d, "place"); if (s == "on" || s == "off") SupplyTold = s; if (p == "bank" || p == "bench" || p == "battery" || p == "none") PlaceTold = p; } } } catch { }
   }
   // the bench state the owner was last told (supply on / off, mic on the bench wires or on the power bank) is kept
   // with the settings, so tomorrow's first test still knows the mic is on the power bank
@@ -1259,7 +1259,7 @@ public class XLab {
     if (sp == "off" && MicLinked()) linkDropSince = NowMs;
     bool ch = false;
     if ((sp == "on" || sp == "off") && sp != SupplyTold) { SupplyTold = sp; ch = true; }
-    if ((pl == "bank" || pl == "bench") && pl != PlaceTold) { PlaceTold = pl; ch = true; }
+    if ((pl == "bank" || pl == "bench" || pl == "battery" || pl == "none") && pl != PlaceTold) { PlaceTold = pl; ch = true; }
     if (ch) SaveBench();
   }
   // what the owner hears / does while a step records (the old text always said "quiet room")
@@ -1371,14 +1371,19 @@ public class XLab {
       if (ms != null && ms.ContainsKey("values") && ms["values"] is object[] && Array.IndexOf(ManualKeys, XJson.S(ms, "field")) >= 0) { mkey = XJson.S(ms, "field"); mvals.AddRange((object[])ms["values"]); }
       if (mvals.Count == 0) { mkey = null; mvals.Add(null); }
       var prep = ShortList(Cards(test, "prep"), true);
-      if (ShortCards) {   // the mic on the power bank (range tests): moved there once, back to the bench wires once
-        bool bankTest = false; foreach (var c in prep) if (XJson.S(c, "place") == "bank") bankTest = true;
-        if (bankTest && PlaceTold == "bank") prep.RemoveAll(c => XJson.S(c, "place") == "bank" && XJson.S(c, "wait") != "mic_link");
-        else if (!bankTest && PlaceTold == "bank") {
-          var back = new Dictionary<string, object>(); back["wait"] = "next"; back["place"] = "bench";
-          back["text"] = "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4\u05de\u05d8\u05e2\u05df \u05d4\u05e0\u05d9\u05d9\u05d3 \u05de{mic} \u05d5\u05d4\u05d7\u05d6\u05e8 \u05d0\u05ea \u05d4\u05ea\u05e4\u05e1\u05e0\u05d9\u05dd \u05e9\u05dc \u05d4\u05e1\u05e4\u05e7 \u05dc\u05d7\u05d5\u05d8\u05d9\u05dd \u05e9\u05dc {mic}.";
-          prep.Insert(0, back);
-        }
+      if (ShortCards) {   // where the mic is (bench wires / power bank / LiPo / nothing): moved once, told once
+        string kind = "bench";
+        foreach (var c in prep) { string pl = XJson.S(c, "place"); if (pl == "bank" || pl == "battery") kind = pl; }
+        if (kind == "bank" && PlaceTold == "bank") prep.RemoveAll(c => XJson.S(c, "place") == "bank" && XJson.S(c, "wait") != "mic_link");
+        string pre = null, preTo = null;
+        if (kind == "bench") {
+          preTo = "bench";
+          if (PlaceTold == "bank") pre = "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4\u05de\u05d8\u05e2\u05df \u05d4\u05e0\u05d9\u05d9\u05d3 \u05de{mic} \u05d5\u05d4\u05d7\u05d6\u05e8 \u05d0\u05ea \u05d4\u05ea\u05e4\u05e1\u05e0\u05d9\u05dd \u05e9\u05dc \u05d4\u05e1\u05e4\u05e7 \u05dc\u05d7\u05d5\u05d8\u05d9\u05dd \u05e9\u05dc {mic}.";
+          else if (PlaceTold == "battery") pre = "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4\u05e1\u05d5\u05dc\u05dc\u05d4 \u05de{mic} \u05d5\u05d4\u05d7\u05d6\u05e8 \u05d0\u05ea \u05d4\u05ea\u05e4\u05e1\u05e0\u05d9\u05dd \u05e9\u05dc \u05d4\u05e1\u05e4\u05e7 \u05dc\u05d7\u05d5\u05d8\u05d9\u05dd \u05e9\u05dc {mic}.";
+          else if (PlaceTold == "none") pre = "\u05d7\u05d1\u05e8 \u05d0\u05ea \u05d4\u05ea\u05e4\u05e1\u05e0\u05d9\u05dd \u05e9\u05dc \u05d4\u05e1\u05e4\u05e7 \u05dc\u05d7\u05d5\u05d8\u05d9\u05dd \u05e9\u05dc {mic}.";
+        } else if (kind == "battery" && PlaceTold == "bank") { pre = "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4\u05de\u05d8\u05e2\u05df \u05d4\u05e0\u05d9\u05d9\u05d3 \u05de{mic}."; preTo = "none"; }
+        else if (kind == "bank" && PlaceTold == "battery") { pre = "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4\u05e1\u05d5\u05dc\u05dc\u05d4 \u05de{mic}."; preTo = "none"; }
+        if (pre != null) { var back = new Dictionary<string, object>(); back["wait"] = "next"; back["place"] = preTo; back["text"] = pre; prep.Insert(0, back); }
       }
       var each = ShortList(Cards(test, "each")); var finish = ShortList(Cards(test, "finish"));
       var manual = new List<string>(); object mo;
