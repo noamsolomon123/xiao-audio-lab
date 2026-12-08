@@ -309,7 +309,8 @@ const MANUAL = {
   distance_m: ['מרחק', 'מ\''], obstacle: ['מכשול', 'טקסט'], rating: ['ציון שמיעה', '1-5'], notes: ['הערות', 'טקסט']
 };
 // fields the owner may leave empty: the bench voltage is always the same, notes only when there is something to say
-const OPTIONAL_F = { V: 1, V_sag: 1, notes: 1, obstacle: 1 };
+// rating too: BB has no speakers, and without headphones there is nothing to listen to
+const OPTIONAL_F = { V: 1, V_sag: 1, notes: 1, obstacle: 1, rating: 1 };
 const CFG_LABEL = { link: 'קישור', rate: 'קצב דגימה', codec: 'קידוד', frame_ms: 'אורך מסגרת', txpwr: 'הספק שידור', cpu: 'שעון מעבד', gain: 'הגבר',
   wifi_ps: 'חיסכון חשמל WiFi', ch: 'ערוץ', ble_phy: 'קצב BLE', stream: 'שידור אודיו', src: 'מקור אודיו', radio: 'רדיו', sleep: 'שינה', led: 'נורית' };
 const VAL_NAME = {
@@ -784,7 +785,7 @@ function guideHtml(t, ar) {
   const big = (g.kind === 'input' || g.kind === 'error') ? ' sm' : '';
   if (g.kind === 'error') h += '<div class="gerr">' + gtext(g.err || 'משהו השתבש') + '</div>';
   const onlyRating = g.kind === 'input' && (g.fields || []).includes('rating') && (g.fields || []).every((x) => x === 'rating' || x === 'notes');
-  h += '<div class="gtext' + big + '">' + (onlyRating ? 'האזן להקלטה ותן ציון שמיעה מ-1 (גרוע) עד 5 (מצוין).' : gtext(g.text, g.value)) + '</div>';
+  h += '<div class="gtext' + big + '">' + (onlyRating ? 'האזן להקלטה ותן ציון שמיעה מ-1 (גרוע) עד 5 (מצוין). בלי אוזניות השאר ריק.' : gtext(g.text, g.value)) + '</div>';
   if (g.kind === 'next') h += '<div class="gact"><button class="pri gbig" id="gNext">הבא</button></div>';
   else if (g.kind === 'auto') {
     if (g.met) h += '<div class="gwait"><span class="okmark">' + icon('check') + '</span><span>' + esc(WAIT_DONE[g.wait] || 'בוצע') + '</span></div>';
