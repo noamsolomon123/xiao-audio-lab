@@ -2568,7 +2568,10 @@ public class XLab {
       int eachOn = 0; foreach (var c in each) if (CardOn(c)) eachOn++;
       int finOn = 0; foreach (var c in finish) if (CardOn(c)) finOn++;
       bool plugs = mode == "power";
-      cardOf = on + rounds * (total * (eachOn + (manual.Count > 0 ? 1 : 0) + (plugs ? 2 : 0)) + (mkey != null && eachOn == 0 ? mvals.Count : 0)) + finOn + (plugs ? 1 : 0);
+      int eachOnce = 0; if (ShortCards) foreach (var c in each) if (CardOn(c) && Flag(c, "once")) eachOnce++;
+      // power steps go over the radio when the link stays and the radio is on (see ConfigPhase): one unplug, one plug back
+      bool relayable = plugs && skey != "link" && skey != "radio" && skey != "sleep" && CfgVal(pars, "radio", "1") != "0" && CfgVal(pars, "sleep", "none") == "none" && CfgVal(pars, "link", "espnow") != "usb";
+      cardOf = on + rounds * (total * (eachOn + (manual.Count > 0 ? 1 : 0) + (plugs && !relayable ? 2 : 0)) + (mkey != null && eachOn == 0 ? mvals.Count : 0)) - Math.Max(0, rounds * total - 1) * eachOnce + finOn + (plugs ? (relayable ? 2 : 1) : 0);
 
       // radio test with the mic still on USB: put it on the test's radio link (and save) before the prep cards
       // ask to unplug it, otherwise it would wake up on its old link (e.g. usb) and never join the dongle
