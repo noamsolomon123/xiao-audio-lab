@@ -652,8 +652,8 @@ function wireHtml(w, side) {
   const steps = (w.steps || []).map((s) => '<li><span>' + wtext(s) + '</span></li>').join('');
   return '<div class="wire' + (side ? ' side' : '') + '"><div>' + (svg || '<div class="empty">אין שרטוט לחיבור הזה.</div>') + '</div><div><div class="wt">איך מחברים</div>' + (steps ? '<ol>' + steps + '</ol>' : '<div class="mu sm">אין צעדים.</div>') + '</div></div>';
 }
-// step text: like card text, plus jack names (COM / mA / VΩ / BAT+ / BAT−) as small LTR keycaps
-function wtext(s) { return String(s == null ? '' : s).split(/(\bCOM\b|\bmA\b|VΩ|V\/Ω|\bBAT\+|\bBAT[−-])/).map((p, i) => i % 2 ? '<span class="jk">' + esc(p) + '</span>' : gtext(p)).join(''); }
+// step text: like card text, plus jack names (Keysight LO / HI / 10A / 3A, BAT+ / BAT−) as small LTR keycaps
+function wtext(s) { return String(s == null ? '' : s).split(/(\bLO\b|\bHI\b|\b10A\b|\b3A\b|\bCOM\b|VΩ|V\/Ω|\bBAT\+|\bBAT[−-])/).map((p, i) => i % 2 ? '<span class="jk">' + esc(p) + '</span>' : gtext(p)).join(''); }
 function openWiring(t) {
   const w = wiringOf(t); if (!w) return;
   $('runModalIn').innerHTML = '<div class="row" style="margin-bottom:16px"><h1 style="flex:1">איך מחברים · ' + bidi(t.title) + '</h1><button id="rmClose">' + icon('x') + 'סגור</button></div>' + wireHtml(w, true);
@@ -684,8 +684,8 @@ function wiringSvg(id) {
   const dongle = () => board(30, 206, false);
   const supply = (lipo) => lipo ? '<rect x="420" y="26" width="124" height="70" rx="10" fill="#2a2620" stroke="' + LN + '"/>' + t(482, 54, 'סוללת LiPo', { c: TXT, fs: 13, w: 500 }) + t(482, 74, '3.7 V', { fs: 11, ltr: 1 }) + jack(452, 96, '+', RED) + jack(512, 96, '−', '#9a9aa2')
     : box(420, 20, 124, 82, 'ספק מעבדה', '') + '<rect x="436" y="46" width="92" height="22" rx="3" fill="#1c1710"/>' + t(482, 62, '3.90 V', { c: '#e3a23b', fs: 13, ltr: 1, w: 500 }) + jack(452, 102, '+', RED) + jack(512, 102, '−', '#9a9aa2');
-  const meterA = () => box(216, 14, 152, 96, 'מודד A', 'זרם, בטור') + jack(250, 96, 'COM', '#9a9aa2') + jack(292, 96, 'mA', RED) + jack(334, 96, 'VΩ');
-  const meterB = () => box(420, 196, 124, 96, 'מודד B', 'מתח, במקביל') + jack(452, 278, 'COM', '#9a9aa2') + jack(512, 278, 'VΩ', RED);
+  const meterA = () => box(216, 14, 152, 96, 'מודד A', 'Keysight · זרם, בטור') + jack(250, 96, 'LO', '#9a9aa2') + jack(292, 96, '10A', RED) + jack(334, 96, 'HI');
+  const meterB = () => box(420, 196, 124, 96, 'מודד B', 'מתח, במקביל') + jack(452, 278, 'LO', '#9a9aa2') + jack(512, 278, 'HI', RED);
   const usbMic = (dash) => wire('M150 70 C200 70 200 160 290 160 L290 198', USB, dash) + t(190, 150, dash ? 'USB לפי האפליקציה' : 'USB-C', { fs: 10 });
   const usbDongle = () => wire('M60 116 L60 198', USB) + t(70, 166, 'USB-C', { fs: 10, a: 'start' });
   const srcX = 452, srcY = (lipo) => lipo ? 96 : 102;

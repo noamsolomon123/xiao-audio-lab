@@ -1399,7 +1399,7 @@ public class XLab {
           RunPhase = record ? "record" : "measure";
           try {
             if (ab != null) { playAt = NowMs; sp = Play(signal, stepS); }
-            Countdown(stepS * 1000, record ? RecText(signal, src) : !(manual.Contains("mA_avg") || manual.Contains("uA_sleep")) ? "\u05de\u05d5\u05d3\u05d3" : "\u05e7\u05e8\u05d0 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05de\u05d5\u05dc\u05d8\u05d9\u05de\u05d8\u05e8 A", val, samples);
+            Countdown(stepS * 1000, record ? RecText(signal, src) : !(manual.Contains("mA_avg") || manual.Contains("uA_sleep")) ? "\u05de\u05d5\u05d3\u05d3" : "\u05e7\u05e8\u05d0 \u05e2\u05db\u05e9\u05d9\u05d5 \u05d0\u05ea \u05de\u05d5\u05d3\u05d3 A", val, samples);
           } finally {
             if (ab != null) ab.StopRec(rec); else rec.EndMs = NowMs;
             if (sp != null) { try { sp.Stop(); sp.Dispose(); } catch { } }
