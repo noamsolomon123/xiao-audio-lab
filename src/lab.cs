@@ -913,9 +913,14 @@ public class XLab {
   // plug / unplug are shown. Default on. An old settings.json (cable: cut) is read and the cable key ignored.
   public volatile bool ShortCards = true;
   void LoadSettings() {
-    try { if (File.Exists(SettingsFile)) { var d = XJson.Obj(File.ReadAllText(SettingsFile, Encoding.UTF8)); object v; if (d != null && d.TryGetValue("short", out v) && v is bool) ShortCards = (bool)v; } } catch { }
+    try { if (File.Exists(SettingsFile)) { var d = XJson.Obj(File.ReadAllText(SettingsFile, Encoding.UTF8)); object v; if (d != null && d.TryGetValue("short", out v) && v is bool) ShortCards = (bool)v;
+      if (d != null) { string s = XJson.S(d, "supply"), p = XJson.S(d, "place"); if (s == "on" || s == "off") SupplyTold = s; if (p == "bank" || p == "bench") PlaceTold = p; } } } catch { }
   }
-  public Dictionary<string, object> Settings() { var d = new Dictionary<string, object>(); d["short"] = ShortCards; return d; }
+  // the bench state the owner was last told (supply on / off, mic on the bench wires or on the power bank) is kept
+  // with the settings, so tomorrow's first test still knows the mic is on the power bank
+  public volatile string PlaceTold = "";
+  void SaveBench() { try { lock (fileLock) File.WriteAllText(SettingsFile, XJson.Ser(Settings()), new UTF8Encoding(false)); } catch { } }
+  public Dictionary<string, object> Settings() { var d = new Dictionary<string, object>(); d["short"] = ShortCards; d["supply"] = SupplyTold; d["place"] = PlaceTold; return d; }
   public string SetSettings(Dictionary<string, object> b) {
     object v; if (b != null && b.TryGetValue("short", out v) && v is bool) ShortCards = (bool)v;
     try { lock (fileLock) File.WriteAllText(SettingsFile, XJson.Ser(Settings()), new UTF8Encoding(false)); } catch (Exception e) { return "\u05e9\u05de\u05d9\u05e8\u05ea \u05d4\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05e0\u05db\u05e9\u05dc\u05d4: " + e.Message; }
@@ -1250,8 +1255,12 @@ public class XLab {
     if (!CardOn(c)) return;
     string w = XJson.S(c, "wait"); if (Array.IndexOf(Waits, w) < 0) w = "next";
     Card(w == "next" ? "next" : "auto", XJson.S(c, "text"), w, null, val);
-    string sp = XJson.S(c, "supply"); if (sp == "on" || sp == "off") SupplyTold = sp;
+    string sp = XJson.S(c, "supply"), pl = XJson.S(c, "place");
     if (sp == "off" && MicLinked()) linkDropSince = NowMs;
+    bool ch = false;
+    if ((sp == "on" || sp == "off") && sp != SupplyTold) { SupplyTold = sp; ch = true; }
+    if ((pl == "bank" || pl == "bench") && pl != PlaceTold) { PlaceTold = pl; ch = true; }
+    if (ch) SaveBench();
   }
   // what the owner hears / does while a step records (the old text always said "quiet room")
   static string RecText(string signal, string src) {
@@ -1285,11 +1294,19 @@ public class XLab {
   // ---- config: send (H1 order), then confirm on the mic's own status (H2) ----
   string ConfigPhase(Dictionary<string, object> cfg, string mode, object val) {
     RunPhase = "config";
-    if ((mode == "power" || mode == "usb") && !MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d0\u05ea \u05d4-USB \u05dc-{mic}", "mic_usb_on", null, val);
+    if ((mode == "power" || mode == "usb") && !MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d0\u05ea \u05d4-USB \u05dc{mic}", "mic_usb_on", null, val);
     else if (mode == "radio" && !MicOnUsb() && !MicLinked()) Card("auto", "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea {mic} \u05d5\u05d7\u05db\u05d4 \u05e9\u05d9\u05ea\u05d7\u05d1\u05e8 \u05dc{dongle}", "mic_link", null, val);
     RunPhase = "config"; phaseEndsMs = NowMs + ConfirmMs;
     SetGuide("countdown", "\u05e9\u05d5\u05dc\u05d7 \u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05dc{mic} \u05d5\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8", "countdown", null, val, "");
-    return SendConfig(cfg, mode == "power");
+    string e = SendConfig(cfg, mode == "power");
+    // radio test: once the mic confirmed the step's config, save it there too. Else the mic boots (after a supply
+    // cycle) into the first step's saved link / channel while the dongle stays on the last one, and they never meet
+    // again (r05 channel sweep -> r06 stuck on "waiting for the link"). Not radio 0 / sleep (must not boot into those).
+    if (e == "" && mode == "radio" && CfgVal(cfg, "radio", "1") != "0" && CfgVal(cfg, "sleep", "none") == "none") {
+      XBoard t = TxBoard(), r = RxBoard();
+      if (t != null) t.Send("save"); else if (r != null) r.Send("tx save");
+    }
+    return e;
   }
   public string SendConfig(Dictionary<string, object> cfg, bool save) {
     string cur = CurrentLink(); string want = CfgVal(cfg, "link", cur);
@@ -1353,7 +1370,17 @@ public class XLab {
       var ms = run["manual_sweep"] as Dictionary<string, object>; string mkey = null; var mvals = new List<object>();
       if (ms != null && ms.ContainsKey("values") && ms["values"] is object[] && Array.IndexOf(ManualKeys, XJson.S(ms, "field")) >= 0) { mkey = XJson.S(ms, "field"); mvals.AddRange((object[])ms["values"]); }
       if (mvals.Count == 0) { mkey = null; mvals.Add(null); }
-      var prep = ShortList(Cards(test, "prep"), true); var each = ShortList(Cards(test, "each")); var finish = ShortList(Cards(test, "finish"));
+      var prep = ShortList(Cards(test, "prep"), true);
+      if (ShortCards) {   // the mic on the power bank (range tests): moved there once, back to the bench wires once
+        bool bankTest = false; foreach (var c in prep) if (XJson.S(c, "place") == "bank") bankTest = true;
+        if (bankTest && PlaceTold == "bank") prep.RemoveAll(c => XJson.S(c, "place") == "bank" && XJson.S(c, "wait") != "mic_link");
+        else if (!bankTest && PlaceTold == "bank") {
+          var back = new Dictionary<string, object>(); back["wait"] = "next"; back["place"] = "bench";
+          back["text"] = "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4\u05de\u05d8\u05e2\u05df \u05d4\u05e0\u05d9\u05d9\u05d3 \u05de{mic} \u05d5\u05d4\u05d7\u05d6\u05e8 \u05d0\u05ea \u05d4\u05ea\u05e4\u05e1\u05e0\u05d9\u05dd \u05e9\u05dc \u05d4\u05e1\u05e4\u05e7 \u05dc\u05d7\u05d5\u05d8\u05d9\u05dd \u05e9\u05dc {mic}.";
+          prep.Insert(0, back);
+        }
+      }
+      var each = ShortList(Cards(test, "each")); var finish = ShortList(Cards(test, "finish"));
       var manual = new List<string>(); object mo;
       if (test.TryGetValue("manual", out mo) && mo is object[]) foreach (object o in (object[])mo) { string f = Convert.ToString(o, IC); if (Array.IndexOf(ManualKeys, f) >= 0) manual.Add(f); }
       bool record = !(test.ContainsKey("record") && test["record"] is bool && !(bool)test["record"]);
