@@ -660,7 +660,7 @@ function openWiring(t) {
 }
 // clean schematic drawings; LTR coordinates, Hebrew labels; red / black wires; boards marked with their sticker colour
 function wiringSvg(id) {
-  const D = { usb: 1, dongle_usb: 1, supply: 1, supply_meters: 1, scope: 1, radio: 1, battery: 1 }; if (!D[id]) return '';
+  const D = { usb: 1, dongle_usb: 1, supply: 1, supply_meters: 1, scope: 1, radio: 1, radio_usb: 1, battery: 1 }; if (!D[id]) return '';
   const RED = '#e5484d', BLK = '#0a0a0a', USB = '#8b8b93', LBL = '#a1a1a6', TXT = '#ededed', BOX = '#232325', LN = 'rgba(237,237,237,.18)';
   const H = id === 'scope' ? 400 : 330; let s = '';
   const t = (x, y, str, o) => '<text x="' + x + '" y="' + y + '" fill="' + ((o && o.c) || LBL) + '" font-size="' + ((o && o.fs) || 12) + '" text-anchor="' + ((o && o.a) || 'middle') + '"' + (o && o.w ? ' font-weight="' + o.w + '"' : '') + (o && o.ltr ? ' direction="ltr" font-family="Cascadia Mono,Consolas,monospace"' : '') + '>' + esc(str) + '</text>';
@@ -698,6 +698,12 @@ function wiringSvg(id) {
     s = BB() + dongle() + usbDongle() + ant(130, 214) + supply(false) + mic() + direct(false) + ant(340, 214) +
       '<path d="M150 170q-8 12 0 24M162 162q-14 20 0 40M320 170q8 12 0 24M308 162q14 20 0 40" fill="none" stroke="#e3a23b" stroke-width="1.5" stroke-dasharray="3 4"/>' +
       t(235, 186, 'רדיו', { fs: 12, c: TXT }) + t(292, 160, 'רחוק מ-BB', { fs: 10 }) + t(482, 130, 'או LiPo', { fs: 10 });
+  }
+  else if (id === 'radio_usb') {   // range tests: the mic on a USB power bank, far from BB, no supply wires
+    s = BB() + dongle() + usbDongle() + ant(130, 214) + board(236, 206, true) + ant(340, 214) +
+      box(420, 20, 124, 82, 'מטען נייד', 'פאוור בנק') + wire('M482 102 C482 160 292 150 292 198', USB) + t(420, 128, 'כבל USB', { fs: 10 }) +
+      '<path d="M150 170q-8 12 0 24M162 162q-14 20 0 40M320 170q8 12 0 24M308 162q14 20 0 40" fill="none" stroke="#e3a23b" stroke-width="1.5" stroke-dasharray="3 4"/>' +
+      t(235, 186, 'רדיו', { fs: 12, c: TXT }) + t(292, 300, 'רחוק מ-BB, בלי חוטי ספק', { fs: 10 });
   }
   if (id === 'scope') {
     s += box(24, 330, 160, 62, 'סקופ, ערוץ 1', 'פרוב על פדי הסוללה') +

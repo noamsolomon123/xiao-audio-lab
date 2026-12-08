@@ -22,7 +22,7 @@ $metrics = @('level_dbfs','peak_dbfs','floor_dbfs','snr_db','thd_pct','fr','dc',
 $manual = @('mA_avg','mA_peak','uA_sleep','V','V_sag','distance_m','obstacle','rating','notes')
 $modes = @('power','usb','radio')
 $waits = @('next','mic_usb_on','mic_usb_off','mic_link','mic_gone')
-$diagrams = @('usb','dongle_usb','supply','supply_meters','scope','radio','battery')
+$diagrams = @('usb','dongle_usb','supply','supply_meters','scope','radio','radio_usb','battery')
 # 0.3: the cut cable is gone (owner 08.12). Reject 'cut' and the Hebrew word for cut (escaped: file is ASCII for PS5)
 $cutRx = '(?i)\bcut\b|\u05D7\u05EA\u05D5[\u05DA\u05DB]'
 $heb = '[\u0590-\u05FF]'

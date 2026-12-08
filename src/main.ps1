@@ -25,7 +25,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference    = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$LabVersion      = '0.3.2'      # bump on every release
+$LabVersion      = '0.3.3'      # bump on every release
 $FirmwareVersion = '0.2'        # bump when the firmware changes (the lab then shows a flash banner)
 $LabPort = 8790
 if ($env:XAL_PORT) { $LabPort = [int]$env:XAL_PORT }
