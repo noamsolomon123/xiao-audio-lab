@@ -162,8 +162,10 @@ details.res>summary{cursor:pointer;color:var(--tx2);padding:8px 0}
 .below{max-width:920px;width:100%;margin:16px auto 0;color:var(--tx2)}
 .warn{color:var(--wa)}
 /* wiring */
-.wire{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(220px,1fr);gap:24px;align-items:start;border:1px solid var(--ln);background:#161618;border-radius:12px;padding:16px;margin:0 0 24px}
-.wire svg.dg{width:100%;height:auto;display:block}
+.wire{display:grid;grid-template-columns:1fr;gap:16px;align-items:start;border:1px solid var(--ln);background:#161618;border-radius:12px;padding:16px;margin:0 0 24px}
+.wire svg.dg{width:100%;max-width:680px;height:auto;display:block;margin:0 auto}
+.wire.side{grid-template-columns:minmax(0,1.3fr) minmax(260px,1fr);gap:24px}
+.wire:not(.side) ol{columns:2;column-gap:32px}.wire li{break-inside:avoid}
 .wire ol{margin:0;padding:0;list-style:none;counter-reset:w}
 .wire li{counter-increment:w;display:flex;gap:12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--ln);font-size:15px;line-height:1.5}
 .wire li:last-child{border-bottom:0}
@@ -637,16 +639,16 @@ async function skipTest(id) {
 }
 /* ===== wiring diagrams (catalog: wiring {diagram, steps}) ===== */
 function wiringOf(t) { const w = t && t.wiring; return w && (w.diagram || (w.steps && w.steps.length)) ? w : null; }
-function wireHtml(w) {
+function wireHtml(w, side) {
   const svg = wiringSvg(w.diagram);
   const steps = (w.steps || []).map((s) => '<li><span>' + wtext(s) + '</span></li>').join('');
-  return '<div class="wire"><div>' + (svg || '<div class="empty">אין שרטוט לחיבור הזה.</div>') + '</div><div><div class="wt">איך מחברים</div>' + (steps ? '<ol>' + steps + '</ol>' : '<div class="mu sm">אין צעדים.</div>') + '</div></div>';
+  return '<div class="wire' + (side ? ' side' : '') + '"><div>' + (svg || '<div class="empty">אין שרטוט לחיבור הזה.</div>') + '</div><div><div class="wt">איך מחברים</div>' + (steps ? '<ol>' + steps + '</ol>' : '<div class="mu sm">אין צעדים.</div>') + '</div></div>';
 }
 // step text: like card text, plus jack names (COM / mA / VΩ / BAT+ / BAT−) as small LTR keycaps
 function wtext(s) { return String(s == null ? '' : s).split(/(\bCOM\b|\bmA\b|VΩ|V\/Ω|\bBAT\+|\bBAT[−-])/).map((p, i) => i % 2 ? '<span class="jk">' + esc(p) + '</span>' : gtext(p)).join(''); }
 function openWiring(t) {
   const w = wiringOf(t); if (!w) return;
-  $('runModalIn').innerHTML = '<div class="row" style="margin-bottom:16px"><h1 style="flex:1">איך מחברים · ' + bidi(t.title) + '</h1><button id="rmClose">' + icon('x') + 'סגור</button></div>' + wireHtml(w);
+  $('runModalIn').innerHTML = '<div class="row" style="margin-bottom:16px"><h1 style="flex:1">איך מחברים · ' + bidi(t.title) + '</h1><button id="rmClose">' + icon('x') + 'סגור</button></div>' + wireHtml(w, true);
   $('runModal').classList.add('on');
   const close = () => $('runModal').classList.remove('on');
   $('rmClose').onclick = close; $('runModal').onclick = (e) => { if (e.target === $('runModal')) close(); };
@@ -661,7 +663,7 @@ function wiringSvg(id) {
   const wire = (d, c, dash) => (c === BLK ? '<path d="' + d + '" fill="none" stroke="#6b6b72" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>' : '') +
     '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="' + (c === USB ? 4 : 3) + '" stroke-linecap="round" stroke-linejoin="round"' + (dash ? ' stroke-dasharray="7 6"' : '') + '/>';
   const jack = (x, y, name, c) => '<circle cx="' + x + '" cy="' + y + '" r="6" fill="#141415" stroke="' + (c || LN) + '" stroke-width="2"/>' + t(x, y - 11, name, { fs: 10, ltr: 1, c: TXT });
-  const pad = (x, y, name) => '<rect x="' + (x - 9) + '" y="' + (y - 5) + '" width="18" height="10" rx="2" fill="#c9a24a"/>' + t(x, y + 22, name, { fs: 10, ltr: 1, c: TXT });
+  const pad = (x, y, name) => '<rect x="' + (x - 9) + '" y="' + (y - 5) + '" width="18" height="10" rx="2" fill="#c9a24a"/>' + '<rect x="' + (x - 19) + '" y="' + (y + 10) + '" width="38" height="16" rx="3" fill="#141415"/>' + t(x, y + 22, name, { fs: 10, ltr: 1, c: TXT });
   const board = (x, y, mic) => '<rect x="' + x + '" y="' + y + '" width="112" height="66" rx="6" fill="#1d2a22" stroke="' + LN + '"/>' +
     '<rect x="' + (x + 8) + '" y="' + (y + 8) + '" width="28" height="14" rx="3" fill="' + (mic ? '#ff6b6b' : '#6aa9ff') + '"/>' +
     '<rect x="' + (x + 44) + '" y="' + (y - 8) + '" width="24" height="12" rx="2" fill="#9a9aa2"/>' +
@@ -669,18 +671,18 @@ function wiringSvg(id) {
   const ant = (x, y) => '<path d="M' + x + ' ' + y + 'v-30" stroke="' + TXT + '" stroke-width="2"/><circle cx="' + x + '" cy="' + (y - 32) + '" r="3" fill="' + TXT + '"/>' + t(x + 6, y - 40, 'אנטנה U.FL', { fs: 10, a: 'start' });
   // fixed slots: BB top-left, meter A top-centre, supply / LiPo top-right; dongle bottom-left, mic bottom-centre, meter B bottom-right
   const BB = () => '<rect x="16" y="20" width="132" height="84" rx="6" fill="' + BOX + '" stroke="' + LN + '"/><rect x="26" y="30" width="112" height="62" rx="3" fill="#141415"/>' + t(82, 66, 'BB', { c: TXT, fs: 15, w: 600, ltr: 1 }) +
-    '<path d="M6 104h152l-10 12H16z" fill="#2c2c2f" stroke="' + LN + '"/>' + t(82, 132, 'מחשב נייד', { fs: 11 });
-  const mic = (powerOnly) => board(236, 206, true) + (powerOnly ? '' : '') + pad(262, 286, 'BAT+') + pad(322, 286, 'BAT−') + '<path d="M246 286h96" stroke="' + LN + '" stroke-dasharray="2 3"/>' + t(292, 322, 'הפדים בצד התחתון של הלוח', { fs: 10 });
+    '<path d="M6 104h152l-10 12H16z" fill="#2c2c2f" stroke="' + LN + '"/>' + t(110, 132, 'מחשב נייד', { fs: 11 });
+  const mic = (powerOnly) => board(236, 206, true) + (powerOnly ? '' : '') + pad(262, 286, 'BAT+') + pad(322, 286, 'BAT−') + '<path d="M246 286h96" stroke="' + LN + '" stroke-dasharray="2 3"/>' + t(170, 300, 'הפדים בגב הלוח', { fs: 10 });
   const dongle = () => board(30, 206, false);
   const supply = (lipo) => lipo ? '<rect x="420" y="26" width="124" height="70" rx="10" fill="#2a2620" stroke="' + LN + '"/>' + t(482, 54, 'סוללת LiPo', { c: TXT, fs: 13, w: 500 }) + t(482, 74, '3.7 V', { fs: 11, ltr: 1 }) + jack(452, 96, '+', RED) + jack(512, 96, '−', '#9a9aa2')
     : box(420, 20, 124, 82, 'ספק מעבדה', '') + '<rect x="436" y="46" width="92" height="22" rx="3" fill="#1c1710"/>' + t(482, 62, '3.90 V', { c: '#e3a23b', fs: 13, ltr: 1, w: 500 }) + jack(452, 102, '+', RED) + jack(512, 102, '−', '#9a9aa2');
   const meterA = () => box(216, 14, 152, 96, 'מודד A', 'זרם, בטור') + jack(250, 96, 'COM', '#9a9aa2') + jack(292, 96, 'mA', RED) + jack(334, 96, 'VΩ');
   const meterB = () => box(420, 196, 124, 96, 'מודד B', 'מתח, במקביל') + jack(452, 278, 'COM', '#9a9aa2') + jack(512, 278, 'VΩ', RED);
-  const usbMic = (dash) => wire('M150 70 C200 70 200 160 290 160 L290 198', USB, dash) + t(206, 154, dash ? 'USB: לפי ההוראות' : 'USB-C', { fs: 10 });
+  const usbMic = (dash) => wire('M150 70 C200 70 200 160 290 160 L290 198', USB, dash) + t(190, 150, dash ? 'USB לפי האפליקציה' : 'USB-C', { fs: 10 });
   const usbDongle = () => wire('M60 116 L60 198', USB) + t(70, 166, 'USB-C', { fs: 10, a: 'start' });
   const srcX = 452, srcY = (lipo) => lipo ? 96 : 102;
-  const direct = (lipo) => wire('M' + srcX + ' ' + srcY(lipo) + ' C452 180 262 200 262 280', RED) + wire('M512 ' + srcY(lipo) + ' C512 200 380 300 322 292', BLK);
-  const series = (lipo) => wire('M' + srcX + ' ' + srcY(lipo) + ' C452 150 292 150 292 102', RED) + wire('M250 102 C250 170 240 250 262 280', RED) + wire('M512 ' + srcY(lipo) + ' C512 200 380 300 322 292', BLK);
+  const direct = (lipo) => wire('M' + srcX + ' ' + srcY(lipo) + ' C452 180 262 200 262 280', RED) + wire('M512 ' + srcY(lipo) + ' C512 150 400 150 398 200 L398 270 C398 296 350 296 322 292', BLK);
+  const series = (lipo) => wire('M' + srcX + ' ' + srcY(lipo) + ' C452 150 292 150 292 102', RED) + wire('M250 102 C250 170 240 250 262 280', RED) + wire('M512 ' + srcY(lipo) + ' C512 150 400 150 398 200 L398 270 C398 296 350 296 322 292', BLK);
   const parallelB = () => wire('M512 284 C512 320 300 330 266 292', RED) + wire('M452 284 C452 310 360 312 326 292', BLK);
   if (id === 'usb') s = BB() + dongle() + usbDongle() + board(236, 206, true) + usbMic(false);
   else if (id === 'dongle_usb') s = BB() + dongle() + usbDongle() + board(236, 206, true) + usbMic(false);
@@ -693,16 +695,16 @@ function wiringSvg(id) {
       t(235, 186, 'רדיו', { fs: 12, c: TXT }) + t(292, 160, 'רחוק מ-BB', { fs: 10 }) + t(482, 130, 'או LiPo', { fs: 10 });
   }
   if (id === 'scope') {
-    s += box(24, 330, 160, 62, 'סקופ, ערוץ 1', 'קצה על BAT+, אדמה על BAT−') +
+    s += box(24, 330, 160, 62, 'סקופ, ערוץ 1', 'פרוב על פדי הסוללה') +
       wire('M184 352 C230 352 250 330 262 292', '#e3a23b') + '<circle cx="262" cy="290" r="4" fill="#e3a23b"/>' + t(214, 330, 'קצה הפרוב', { fs: 10 }) +
       wire('M184 372 C260 384 330 372 326 294', BLK) + t(300, 392, 'תפסנית אדמה', { fs: 10 }) + t(482, 130, 'או LiPo', { fs: 10 });
   }
+  if (s.includes('#c9a24a')) s += pad(262, 286, 'BAT+') + pad(322, 286, 'BAT−');   // pad names on top of the wires
   return '<svg class="dg" viewBox="0 0 560 ' + H + '" role="img" aria-label="שרטוט חיבור">' + s + '</svg>';
 }
 function beforeHtml(t) {
   let h = gtopHtml(t) + '<div class="ghead"><h1>' + bidi(t.title) + '</h1></div>';
   h += '<div class="why" style="font-size:15px">' + gtext(t.why) + '</div>';
-  const w = wiringOf(t); if (w) h += wireHtml(w);
   h += '<dl class="gsec">';
   if (t.needs_gear) h += '<dt>דורש ציוד</dt><dd class="warn">' + bidi(t.needs_gear) + ' (עוד אין לך. אפשר לדלג על הבדיקה הזו)</dd>';
   if (t.gear && t.gear.length) h += '<dt>על השולחן</dt><dd class="gear">' + t.gear.map((g) => '<span>' + bidi(g) + '</span>').join('') + '</dd>';
@@ -718,13 +720,14 @@ function beforeHtml(t) {
   if (t.setup && t.setup.length) h += '<details style="margin:-8px 0 14px"><summary class="mu sm">הסבר מלא</summary><ol class="setup">' + t.setup.map((s) => '<li>' + gtext(s) + '</li>').join('') + '</ol></details>';
   const why = runBlock(t);
   h += '<div class="gact"><button class="pri gbig" id="bRun"' + (why ? ' disabled' : '') + '>' + icon('play') + 'התחל</button>' + (why ? '<span class="reason">' + gtext(why) + '</span>' : '<span class="mu sm">' + ((t.prep || []).length ? 'האפליקציה תגיד לך מה לעשות, צעד אחרי צעד.' : '') + '</span>') +
-    '<span class="sp"></span><button class="gsec2 ghost" id="bSkipT">' + icon('skip') + 'דלג על הבדיקה</button></div>';
+    '<span class="sp"></span><button class="gsec2" id="bSkipT">' + icon('skip') + 'דלג על הבדיקה</button></div>';
+  const w = wiringOf(t); if (w) h += '<div style="margin-top:32px">' + wireHtml(w) + '</div>';
   return h;
 }
 function guideHtml(t, ar) {
   const g = ar.guide || {};
   let h = gtopHtml(t) + '<div class="ghead"><h1>' + bidi(t.title) + '</h1><div class="gtools">' + (wiringOf(t) ? '<button class="ghost" id="bWire">' + icon('plug') + 'איך מחברים</button>' : '') +
-    '<button class="ghost" id="bSkipT">' + icon('skip') + 'דלג על הבדיקה</button><button class="ghost stopbtn" id="bStop">' + icon('stop') + 'עצור</button></div></div>';
+    '<button id="bSkipT">' + icon('skip') + 'דלג על הבדיקה</button><button class="ghost stopbtn" id="bStop">' + icon('stop') + 'עצור</button></div></div>';
   const parts = [];
   if (isNum(g.step) && g.step > 0) parts.push('צעד <bdi class="num">' + g.step + '</bdi> מתוך <bdi class="num">' + (g.steps || '?') + '</bdi>');
   else parts.push('הכנה');
