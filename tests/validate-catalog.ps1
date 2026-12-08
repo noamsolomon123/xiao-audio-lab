@@ -1,5 +1,6 @@
-# Validates src/tests.json against the specs (2026-12-06 base + 2026-12-07 guided mode):
-# config keys/values, schema, unique ids, guided-mode fields (mode, cards, waits, tokens, gear).
+# Validates src/tests.json against the specs (2026-12-06 base + 2026-12-07 guided mode + 0.3 regular cable / wiring):
+# config keys/values, schema, unique ids, guided-mode fields (mode, cards, waits, tokens, gear),
+# wiring {diagram, steps} on every test, no cut-cable leftovers (cable field, 'cut' / Hebrew 'cut' wording).
 # PowerShell 5 compatible. Exit 0 = OK, 1 = errors.
 param([string]$Path = (Join-Path $PSScriptRoot '..\src\tests.json'))
 $ErrorActionPreference = 'Stop'
@@ -21,7 +22,9 @@ $metrics = @('level_dbfs','peak_dbfs','floor_dbfs','snr_db','thd_pct','fr','dc',
 $manual = @('mA_avg','mA_peak','uA_sleep','V','V_sag','distance_m','obstacle','rating','notes')
 $modes = @('power','usb','radio')
 $waits = @('next','mic_usb_on','mic_usb_off','mic_link','mic_gone')
-$cables = @('cut','regular')
+$diagrams = @('usb','dongle_usb','supply','supply_meters','scope','radio','battery')
+# 0.3: the cut cable is gone (owner 08.12). Reject 'cut' and the Hebrew word for cut (escaped: file is ASCII for PS5)
+$cutRx = '(?i)\bcut\b|\u05D7\u05EA\u05D5[\u05DA\u05DB]'
 $heb = '[\u0590-\u05FF]'
 # UI never shows these board words (TX, RX, Hebrew transmitter/receiver; escaped: file is ASCII for PS5) (owner decision 07.12); use {mic} / {dongle}
 $banned = '(?<![A-Za-z])(TX|RX)(?![A-Za-z])|\u05DE\u05E9\u05D3\u05E8|\u05E7\u05D5\u05DC\u05D8|Sense-A'
@@ -34,6 +37,7 @@ function Test-Text($id, $where, $s, $allowValue) {
     elseif (@('mic','dongle') -notcontains $tok) { Err "$id : unknown token {$tok} in $where" }
   }
   if ($s -match $banned) { Err "$id : banned board word in $where : '$($Matches[0])'" }
+  if ($s -match $cutRx) { Err "$id : cut-cable wording in $where : '$($Matches[0])'" }
 }
 
 function Test-Cards($id, $name, $cards, $allowValue) {
@@ -45,7 +49,7 @@ function Test-Cards($id, $name, $cards, $allowValue) {
     Test-Text $id $w $c.text $allowValue
     if ($c.text -and $c.text -notmatch $heb) { Err "$id : $w text not Hebrew" }
     if ($waits -notcontains $c.wait) { Err "$id : $w bad wait '$($c.wait)'" }
-    if ($null -ne $c.cable -and $cables -notcontains $c.cable) { Err "$id : $w bad cable '$($c.cable)'" }
+    if ($c.PSObject.Properties.Name -contains 'cable') { Err "$id : $w has a cable field (cable modes removed in 0.3)" }
   }
 }
 
@@ -75,6 +79,15 @@ foreach ($t in $cat.tests) {
   if ($t.title -match $banned) { Err "$id : banned board word in title" }
   Test-Text $id 'why' $t.why $false
   foreach ($s in @($t.setup)) { Test-Text $id 'setup' $s $false }
+  foreach ($g in @($t.gear)) { if ($g -is [string] -and $g -match $cutRx) { Err "$id : cut-cable wording in gear" } }
+  if ($t.title -match $cutRx) { Err "$id : cut-cable wording in title" }
+  # wiring (0.3): diagram id the UI can draw + numbered physical steps
+  if ($null -eq $t.wiring) { Err "$id : wiring missing" } else {
+    if ($diagrams -notcontains $t.wiring.diagram) { Err "$id : wiring.diagram '$($t.wiring.diagram)' not in [$($diagrams -join ',')]" }
+    $ws = @($t.wiring.steps | Where-Object { $_ -ne $null })
+    if ($ws.Count -lt 1) { Err "$id : wiring.steps empty" }
+    $k = 0; foreach ($s in $ws) { $k++; if (-not ($s -is [string])) { Err "$id : wiring.steps[$k] not a string"; continue }; Test-Text $id "wiring.steps[$k]" $s $false; if ($s -notmatch $heb) { Err "$id : wiring.steps[$k] not Hebrew" } }
+  }
   # guided mode (spec 2026-12-07)
   if ($modes -notcontains $t.mode) { Err "$id : mode '$($t.mode)' not in [$($modes -join ',')]" }
   if ($null -ne $t.record -and -not ($t.record -is [bool])) { Err "$id : record must be true/false" }
