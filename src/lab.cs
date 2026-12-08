@@ -1429,7 +1429,8 @@ public class XLab {
             RunMsg = mkey + " = " + XJson.Val(mvals[mi]);
             if (eachOn == 0 || XJson.S(ms, "text") != "") Card("next", txt, "next", null, mvals[mi]);   // the each cards already say what to set ({value})
           }
-          foreach (var c in each) CatalogCard(c, val);
+          // short mode: an each card marked once (a reminder, no per-step action) shows on the first step only
+          foreach (var c in each) if (!(ShortCards && Flag(c, "once") && (rd > 1 || i > 0))) CatalogCard(c, val);
           RunMsg = "";   // the hand-set value stays in msg while its each cards show
           var cfg = Defaults();
           foreach (var kv in pars) cfg[kv.Key] = kv.Value;

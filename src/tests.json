@@ -1385,11 +1385,13 @@
         },
         {
           "text": "\u05db\u05e9\u05d4\u05d4\u05e7\u05dc\u05d8\u05d4 \u05de\u05ea\u05d7\u05d9\u05dc\u05d4, \u05e7\u05e8\u05d0 \u05d1\u05e7\u05d5\u05dc \u05e8\u05d2\u05d9\u05dc \u05d0\u05ea \u05d4\u05de\u05e1\u05e4\u05e8\u05d9\u05dd 1 \u05e2\u05d3 20.",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         },
         {
           "text": "\u05d0\u05d7\u05e8\u05d9 \u05d4\u05d4\u05e7\u05dc\u05d8\u05d4 \u05d4\u05d0\u05d6\u05df \u05dc\u05d4 \u05d5\u05ea\u05df \u05e6\u05d9\u05d5\u05df 1 \u05e2\u05d3 5 (5 = \u05db\u05de\u05d5 \u05dc\u05e9\u05de\u05d5\u05e2 \u05d1\u05d7\u05d3\u05e8).",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         }
       ],
       "finish": [],
@@ -1497,7 +1499,8 @@
       "each": [
         {
           "text": "\u05e9\u05de\u05d5\u05e8 \u05e2\u05dc \u05e9\u05e7\u05d8 \u05d1\u05d6\u05de\u05df \u05d4\u05d4\u05e7\u05dc\u05d8\u05d4. \u05d0\u05d7\u05e8\u05d9\u05d4 \u05d4\u05d0\u05d6\u05df: \u05d6\u05de\u05d6\u05d5\u05dd \u05e9\u05dc 50 Hz (\u05e7\u05e6\u05d1 \u05d4\u05de\u05e1\u05d2\u05e8\u05d5\u05ea) = \u05e8\u05e2\u05e9 \u05de\u05d4\u05e8\u05d3\u05d9\u05d5.",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         }
       ],
       "finish": [],
@@ -1576,7 +1579,8 @@
       "each": [
         {
           "text": "\u05e9\u05de\u05d5\u05e8 \u05e2\u05dc \u05e9\u05e7\u05d8 \u05d1\u05d6\u05de\u05df \u05d4\u05d4\u05e7\u05dc\u05d8\u05d4. \u05dc\u05d7\u05e5 \"\u05d4\u05d1\u05d0\".",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         }
       ],
       "finish": [],
@@ -1649,7 +1653,8 @@
       "each": [
         {
           "text": "\u05d0\u05d9\u05df \u05e6\u05d5\u05e8\u05da \u05d1\u05e8\u05de\u05e7\u05d5\u05dc \u05d0\u05d5 \u05d1\u05e9\u05e7\u05d8. \u05dc\u05d7\u05e5 \"\u05d4\u05d1\u05d0\".",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         }
       ],
       "finish": [],
@@ -1848,7 +1853,8 @@
         },
         {
           "text": "\u05d0\u05d7\u05e8\u05d9 \u05d4\u05d4\u05e7\u05dc\u05d8\u05d4 \u05d4\u05d0\u05d6\u05df \u05dc\u05d4 \u05d5\u05ea\u05df \u05e6\u05d9\u05d5\u05df 1 \u05e2\u05d3 5.",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         }
       ],
       "finish": [],
@@ -2011,11 +2017,13 @@
       "each": [
         {
           "text": "\u05db\u05e9\u05d4\u05d4\u05e7\u05dc\u05d8\u05d4 \u05de\u05ea\u05d7\u05d9\u05dc\u05d4, \u05e7\u05e8\u05d0 \u05d1\u05e7\u05d5\u05dc \u05e8\u05d2\u05d9\u05dc \u05d0\u05ea \u05d4\u05de\u05e1\u05e4\u05e8\u05d9\u05dd 1 \u05e2\u05d3 20.",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         },
         {
           "text": "\u05d0\u05d7\u05e8\u05d9 \u05d4\u05d4\u05e7\u05dc\u05d8\u05d4 \u05d4\u05d0\u05d6\u05df \u05d5\u05ea\u05df \u05e6\u05d9\u05d5\u05df 1 \u05e2\u05d3 5.",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         }
       ],
       "finish": [],
@@ -2265,7 +2273,8 @@
       "each": [
         {
           "text": "\u05d0\u05dc \u05ea\u05d6\u05d9\u05d6 \u05d3\u05d1\u05e8 \u05d1\u05d6\u05de\u05df \u05d4\u05d4\u05e7\u05dc\u05d8\u05d4.",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         },
         {
           "text": "\u05d1\u05d6\u05de\u05df \u05d4\u05d4\u05e7\u05dc\u05d8\u05d4 \u05d4\u05e1\u05ea\u05db\u05dc \u05e2\u05dc \u05de\u05d5\u05d3\u05d3 A \u05d5\u05d6\u05db\u05d5\u05e8 \u05d0\u05ea \u05d4\u05de\u05de\u05d5\u05e6\u05e2. \u05d1\u05e1\u05d5\u05e3 \u05d4\u05e7\u05dc\u05d3 \u05d0\u05d5\u05ea\u05d5 (mA) \u05d5\u05d0\u05ea \u05d4\u05de\u05ea\u05d7 \u05d1\u05de\u05d5\u05d3\u05d3 B (V).",
@@ -2776,7 +2785,8 @@
       "each": [
         {
           "text": "\u05d1\u05d6\u05de\u05df \u05d4\u05d4\u05e7\u05dc\u05d8\u05d4 \u05e7\u05e8\u05d0 \u05d0\u05ea \u05de\u05d5\u05d3\u05d3 A \u05d5\u05d6\u05db\u05d5\u05e8 \u05d0\u05ea \u05d4\u05de\u05de\u05d5\u05e6\u05e2. \u05d1\u05e1\u05d5\u05e3 \u05d4\u05e7\u05dc\u05d3 mA \u05d5-5 \u05d1\u05de\u05e8\u05d7\u05e7.",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         }
       ],
       "finish": [],
@@ -2903,7 +2913,8 @@
       "each": [
         {
           "text": "\u05d4\u05d6\u05e8\u05dd \u05db\u05d0\u05df \u05e7\u05d5\u05e4\u05e6\u05e0\u05d9. \u05d1\u05d6\u05de\u05df \u05d4\u05d4\u05e7\u05dc\u05d8\u05d4 \u05d4\u05e1\u05ea\u05db\u05dc \u05e2\u05dc \u05de\u05d5\u05d3\u05d3 A 15 \u05e9\u05e0\u05d9\u05d5\u05ea \u05d5\u05d4\u05e2\u05e8\u05da \u05de\u05de\u05d5\u05e6\u05e2. \u05d1\u05e1\u05d5\u05e3 \u05d4\u05e7\u05dc\u05d3 mA \u05d5-V.",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         }
       ],
       "finish": [],
@@ -3726,7 +3737,8 @@
         },
         {
           "text": "\u05d7\u05d6\u05d5\u05e8 \u05dc-BB \u05d5\u05dc\u05d7\u05e5 \"\u05d4\u05d1\u05d0\". \u05d0\u05d7\u05e8\u05d9 \u05d4\u05d4\u05e7\u05dc\u05d8\u05d4 \u05d4\u05d0\u05d6\u05df \u05d5\u05ea\u05df \u05e6\u05d9\u05d5\u05df 1 \u05e2\u05d3 5 \u05dc\u05e4\u05d9 \u05d4\u05e7\u05d8\u05d9\u05e2\u05d5\u05ea. \u05d0\u05dd \u05d0\u05d9\u05df \u05e7\u05e9\u05e8 \u05d1\u05db\u05dc\u05dc (\u05d0\u05d5\u05d1\u05d3\u05df 100%), \u05dc\u05d7\u05e5 \"\u05e2\u05e6\u05d5\u05e8\" \u05d5\u05d0\u05d6 \"\u05e1\u05de\u05df \u05db\u05d1\u05d5\u05e6\u05e2\": \u05d4\u05d8\u05d5\u05d5\u05d7 \u05d4\u05d5\u05d0 \u05d4\u05e6\u05e2\u05d3 \u05d4\u05e7\u05d5\u05d3\u05dd.",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         }
       ],
       "wiring": {
@@ -3836,7 +3848,8 @@
         },
         {
           "text": "\u05d7\u05d6\u05d5\u05e8 \u05dc-BB \u05d5\u05dc\u05d7\u05e5 \"\u05d4\u05d1\u05d0\". \u05d0\u05d7\u05e8\u05d9 \u05d4\u05d4\u05e7\u05dc\u05d8\u05d4 \u05d4\u05d0\u05d6\u05df \u05d5\u05ea\u05df \u05e6\u05d9\u05d5\u05df 1 \u05e2\u05d3 5 \u05dc\u05e4\u05d9 \u05d4\u05e7\u05d8\u05d9\u05e2\u05d5\u05ea. \u05d0\u05dd \u05d0\u05d9\u05df \u05e7\u05e9\u05e8 \u05d1\u05db\u05dc\u05dc (\u05d0\u05d5\u05d1\u05d3\u05df 100%), \u05dc\u05d7\u05e5 \"\u05e2\u05e6\u05d5\u05e8\" \u05d5\u05d0\u05d6 \"\u05e1\u05de\u05df \u05db\u05d1\u05d5\u05e6\u05e2\": \u05d4\u05d8\u05d5\u05d5\u05d7 \u05d4\u05d5\u05d0 \u05d4\u05e6\u05e2\u05d3 \u05d4\u05e7\u05d5\u05d3\u05dd.",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         }
       ],
       "wiring": {
@@ -3944,7 +3957,8 @@
         },
         {
           "text": "\u05d7\u05d6\u05d5\u05e8 \u05dc-BB \u05d5\u05dc\u05d7\u05e5 \"\u05d4\u05d1\u05d0\". \u05d0\u05d7\u05e8\u05d9 \u05d4\u05d4\u05e7\u05dc\u05d8\u05d4 \u05d4\u05d0\u05d6\u05df \u05d5\u05ea\u05df \u05e6\u05d9\u05d5\u05df 1 \u05e2\u05d3 5 \u05dc\u05e4\u05d9 \u05d4\u05e7\u05d8\u05d9\u05e2\u05d5\u05ea. \u05d0\u05dd \u05d0\u05d9\u05df \u05e7\u05e9\u05e8 \u05d1\u05db\u05dc\u05dc (\u05d0\u05d5\u05d1\u05d3\u05df 100%), \u05dc\u05d7\u05e5 \"\u05e2\u05e6\u05d5\u05e8\" \u05d5\u05d0\u05d6 \"\u05e1\u05de\u05df \u05db\u05d1\u05d5\u05e6\u05e2\": \u05d4\u05d8\u05d5\u05d5\u05d7 \u05d4\u05d5\u05d0 \u05d4\u05e6\u05e2\u05d3 \u05d4\u05e7\u05d5\u05d3\u05dd.",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         }
       ],
       "wiring": {
@@ -4042,7 +4056,8 @@
       "each": [
         {
           "text": "\u05dc\u05d7\u05e5 \"\u05d4\u05d1\u05d0\". \u05d4\u05d4\u05e7\u05dc\u05d8\u05d4 20 \u05e9\u05e0\u05d9\u05d5\u05ea. \u05d0\u05dc \u05ea\u05e2\u05de\u05d5\u05d3 \u05d1\u05d9\u05df {mic} \u05dc-{dongle}.",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         }
       ],
       "wiring": {
@@ -4142,7 +4157,8 @@
         },
         {
           "text": "\u05d7\u05d6\u05d5\u05e8 \u05dc-BB \u05d5\u05dc\u05d7\u05e5 \"\u05d4\u05d1\u05d0\".",
-          "wait": "next"
+          "wait": "next",
+          "once": true
         }
       ],
       "wiring": {
