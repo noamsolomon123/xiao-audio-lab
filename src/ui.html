@@ -6,161 +6,197 @@
 <title>XIAO AUDIO LAB</title>
 <link rel="icon" href="data:,">
 <style>
-:root{--bg:#0d1219;--pa:#121823;--pa2:#161e2b;--ln:#2b3a52;--sel:#24324a;--tx:#cfd8e3;--mu:#8696ab;--hi:#e8eef5;--ac:#2d6cdf;--ok:#3d9a6a;--wa:#c8963a;--r:6px}
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:13px/1.45 system-ui,"Segoe UI",Arial,sans-serif}
+/* v0.3 look: graphite neutrals, one amber accent (the bench supply display), board stickers red / blue */
+:root{--bg:#141415;--side:#0f0f10;--pa:#19191b;--pa2:#202022;--rs:#232325;--ln:rgba(237,237,237,.08);--ln2:rgba(237,237,237,.15);
+  --tx:#ededed;--tx2:#a1a1a6;--mu:#85858b;--hi:#ededed;--ac:#e3a23b;--acd:#2a2217;--ok:#4cc38a;--bad:#e5484d;--wa:#d9b45a;
+  --mic:#ff7b7b;--dng:#79b1ff;--r:8px;--ease:cubic-bezier(.2,.7,.2,1)}
+*{box-sizing:border-box;scrollbar-width:none;-ms-overflow-style:none}
+*::-webkit-scrollbar{display:none;width:0;height:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px/1.55 "Segoe UI",system-ui,Arial,sans-serif}
 body{display:flex;flex-direction:column;overflow:hidden}
-button,select,input,textarea{font:inherit;color:var(--tx);background:var(--pa2);border:1px solid var(--ln);border-radius:var(--r);padding:4px 9px}
-button{cursor:pointer}button:hover{border-color:#3d5273;background:#1b2433}
-button.pri{background:var(--ac);border-color:var(--ac);color:#fff}button.pri:hover{background:#3a78e6}
-button:disabled{opacity:.45;cursor:default}
-input:focus,select:focus,textarea:focus{outline:1px solid #3d5a8a;outline-offset:0}
-a{color:#7fa6ea}
+button,select,input,textarea{font:inherit;color:var(--tx);background:var(--rs);border:1px solid var(--ln2);border-radius:var(--r);padding:6px 12px}
+button{cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:background-color .15s var(--ease),border-color .15s var(--ease),transform .1s var(--ease)}
+button:hover{background:#2a2a2d;border-color:rgba(237,237,237,.22)}
+button:active{transform:scale(.98)}
+button.pri{background:#ededed;border-color:#ededed;color:#141415;font-weight:500}button.pri:hover{background:#fff}
+button.ghost{background:transparent;border-color:transparent;color:var(--tx2)}button.ghost:hover{background:var(--rs);color:var(--tx)}
+button:disabled{opacity:.4;cursor:default;transform:none}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ac)}
+a{color:var(--tx2);cursor:pointer}a:hover{color:var(--tx)}
+svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .num,.ltr{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
-.mu{color:var(--mu)}.sm{font-size:12px}.xs{font-size:11px}
-::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#243046;border-radius:4px}::-webkit-scrollbar-track{background:transparent}
+.mu{color:var(--mu)}.sm{font-size:13px}.xs{font-size:12px}
 /* top status bar */
-#top{display:flex;gap:18px;align-items:center;background:#1b2230;padding:6px 12px;border-bottom:1px solid var(--ln);font-size:12px;white-space:nowrap;overflow:hidden}
-#top .brand{font-weight:600;letter-spacing:.06em;color:var(--hi);direction:ltr}
-#top .it{display:flex;gap:6px;align-items:center}
-.dot{width:8px;height:8px;border-radius:50%;background:#46536a;display:inline-block;flex:none}
+#top{display:flex;gap:20px;align-items:center;background:var(--side);height:48px;padding:0 20px;border-bottom:1px solid var(--ln);font-size:13px;white-space:nowrap;overflow:hidden;color:var(--tx2)}
+#top .brand{font-weight:600;color:var(--hi);direction:ltr;display:flex;align-items:center;gap:8px}
+#top .brand i{width:8px;height:8px;border-radius:2px;background:var(--ac)}
+#top .it{display:flex;gap:8px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:#46464b;display:inline-block;flex:none}
 .dot.on{background:var(--ok)}.dot.wa{background:var(--wa)}
-.badge{border:1px solid var(--ln);border-radius:4px;padding:0 6px;font-size:11px;color:var(--mu)}
+.badge{border:1px solid var(--ln2);border-radius:6px;padding:0 8px;font-size:12px;color:var(--tx2)}
 #main{flex:1;display:flex;min-height:0}
 /* sidebar (first child = right side in RTL) */
-#side{width:150px;background:var(--pa);border-left:1px solid var(--ln);padding:10px 8px;display:flex;flex-direction:column;gap:2px}
-#side a{display:block;padding:6px 10px;border-radius:var(--r);color:#9fb0c3;text-decoration:none;cursor:pointer}
-#side a.on{background:var(--sel);color:#fff}
-#side a:hover{color:#fff}
-#side .foot{margin-top:auto;font-size:11px;color:var(--mu);direction:ltr;text-align:right}
+#side{width:176px;background:var(--side);border-inline-start:1px solid var(--ln);padding:16px 12px;display:flex;flex-direction:column;gap:4px}
+#side a{display:flex;align-items:center;gap:10px;height:36px;padding:0 12px;border-radius:var(--r);color:var(--tx2);text-decoration:none;transition:background-color .15s var(--ease),color .15s var(--ease)}
+#side a:hover{color:var(--tx);background:var(--pa)}
+#side a.on{background:var(--rs);color:var(--hi);box-shadow:inset -2px 0 0 var(--ac)}
+#side .foot{margin-top:auto;font-size:12px;color:var(--mu);direction:ltr;text-align:right;padding:0 12px}
 #view{flex:1;min-width:0;overflow:auto}
 .scr{display:none;height:100%}.scr.on{display:flex}
 /* tests screen */
-#tree{width:270px;flex:none;border-left:1px solid var(--ln);overflow:auto;padding:8px 6px}
-.stg{margin-bottom:4px}
-.stg>.h{cursor:pointer;color:var(--mu);padding:4px 6px;user-select:none}
-.stg>.h b{color:var(--tx);font-weight:500}
-.ti{display:flex;gap:6px;padding:3px 8px;border-radius:4px;cursor:pointer;align-items:baseline}
-.ti:hover{background:#18202d}.ti.on{background:var(--sel)}
-.ti .ck{width:14px;flex:none;color:var(--mu)}
-.ti .id{color:var(--mu);font-size:11px;direction:ltr;flex:none;min-width:22px}
-#det{flex:1;min-width:0;overflow:auto;padding:14px 18px}
-h1{font-size:17px;font-weight:600;margin:0 0 2px;color:var(--hi)}
-h2{font-size:13px;font-weight:600;margin:14px 0 6px;color:var(--mu)}
-.why{color:#aab7c8;margin:4px 0 8px}
-ol.setup{margin:4px 0;padding-inline-start:20px}ol.setup li{margin:2px 0}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
-.chip{unicode-bidi:plaintext;border:1px solid var(--ln);padding:2px 8px;border-radius:4px;font-size:12px;background:#111823}
-.chip.sw{border-color:#3d5a8a}
+#tree{width:300px;flex:none;border-inline-start:1px solid var(--ln);overflow:auto;padding:12px 8px;background:var(--side)}
+.stg{margin-bottom:8px}
+.stg>.h{cursor:pointer;color:var(--mu);padding:8px 12px 4px;user-select:none;display:flex;align-items:center;gap:8px;font-size:13px}
+.stg>.h b{color:var(--tx2);font-weight:500;flex:1}
+.stg>.h svg{transition:transform .15s var(--ease)}.stg>.h.op svg{transform:rotate(-90deg)}
+[dir=rtl] svg.flip{transform:scaleX(-1)}
+.ti{display:flex;gap:8px;padding:6px 12px;border-radius:6px;cursor:pointer;align-items:center;min-height:34px;color:var(--tx2);transition:background-color .12s var(--ease)}
+.ti:hover{background:var(--pa);color:var(--tx)}.ti.on{background:var(--rs);color:var(--hi)}
+.ti .ck{width:16px;flex:none;color:var(--ok);display:inline-flex}
+.ti .tt{flex:1;min-width:0}
+.ti .tag{font-size:12px;color:var(--mu);flex:none}
+.ti .tag.run{color:var(--ac)}
+.ti .sk{visibility:hidden;padding:2px 6px;font-size:12px;border:0;background:transparent;color:var(--mu)}
+.ti:hover .sk{visibility:visible}.ti .sk:hover{color:var(--tx);background:var(--pa2)}
+#det{flex:1;min-width:0;overflow:auto;padding:32px}
+h1{font-size:20px;font-weight:600;margin:0;color:var(--hi);line-height:1.35}
+h2{font-size:14px;font-weight:500;margin:16px 0 8px;color:var(--tx2)}
+.why{color:var(--tx2);margin:8px 0 16px}
+ol.setup{margin:4px 0;padding-inline-start:20px}ol.setup li{margin:4px 0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.chip{unicode-bidi:plaintext;border:1px solid var(--ln2);padding:2px 8px;border-radius:6px;font-size:13px;background:var(--pa2)}
+.chip.sw{border-color:rgba(227,162,59,.45)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.prog{flex:1;min-width:160px;height:6px;background:#1b2433;border-radius:3px;overflow:hidden}
-.prog>i{display:block;height:100%;background:#4a6fa8;width:0}
-.prompt{border:1px solid #3d5a8a;background:#132036;padding:8px 10px;border-radius:var(--r);margin:8px 0}
-table.st{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}
-table.st th{font-weight:500;color:var(--mu);text-align:right;padding:4px 6px;border-bottom:1px solid var(--ln);white-space:nowrap;vertical-align:bottom}
-table.st th .u{display:block;font-size:10px;color:#6c7b90}
-table.st td{padding:3px 6px;border-bottom:1px solid #1b2433;vertical-align:middle}
+.prog{flex:1;min-width:160px;height:4px;background:var(--rs);border-radius:2px;overflow:hidden}
+.prog>i{display:block;height:100%;background:var(--ac);width:0}
+.prompt{border:1px solid var(--ln2);background:var(--pa2);padding:8px 12px;border-radius:var(--r);margin:8px 0}
+table.st{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+table.st th{font-weight:500;color:var(--mu);text-align:right;padding:8px;border-bottom:1px solid var(--ln2);white-space:nowrap;vertical-align:bottom}
+table.st th .u{display:block;font-size:11px;color:var(--mu);font-weight:400}
+table.st td{padding:6px 8px;border-bottom:1px solid var(--ln);vertical-align:middle}
 table.st td.n{direction:ltr;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-table.st tr.cur td{background:#131c2a}
-table.st input{width:70px;padding:2px 5px;background:#1b2230;font-variant-numeric:tabular-nums}
-table.st input.w{width:150px}
-table.st select{padding:1px 3px;background:#1b2230}
-.fr{font-size:10px;line-height:1.25;color:#aab7c8;direction:ltr;white-space:nowrap}
+table.st tr.cur td{background:var(--acd)}
+table.st input{width:76px;padding:2px 6px;background:var(--pa2);font-variant-numeric:tabular-nums}
+table.st input.w{width:160px}
+table.st select{padding:2px 4px;background:var(--pa2)}
+.fr{font-size:11px;line-height:1.3;color:var(--tx2);direction:ltr;white-space:nowrap}
 .empty{color:var(--mu);padding:16px 0}
-.box{border:1px solid var(--ln);border-radius:var(--r);padding:10px;background:var(--pa)}
+.box{border:1px solid var(--ln);border-radius:12px;padding:16px;background:var(--pa)}
 /* boards */
-.pad{padding:14px 18px;flex:1;min-width:0;overflow:auto}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px}
-.card{border:1px solid var(--ln);border-radius:var(--r);padding:10px;background:var(--pa)}
-.card.unk{border-style:dashed}
-.card .t{font-size:14px;display:flex;gap:8px;align-items:center}
-.card .meta{color:var(--mu);margin:4px 0 8px}
-.banner{border:1px solid var(--wa);color:#e6c98f;background:#2a2312;padding:8px 10px;border-radius:var(--r);margin-bottom:10px}
-pre.log{background:#0a0e14;border:1px solid #1b2433;border-radius:4px;padding:6px;font:11px/1.4 Consolas,monospace;max-height:150px;overflow:auto;direction:ltr;text-align:left;margin:6px 0 0;white-space:pre-wrap}
+.pad{padding:32px;flex:1;min-width:0;overflow:auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px}
+.card{border:1px solid var(--ln);border-radius:12px;padding:20px;background:var(--pa)}
+.card.unk{border-style:dashed;border-color:var(--ln2)}
+.card .t{font-size:15px;display:flex;gap:8px;align-items:center}
+.card .meta{color:var(--mu);margin:8px 0 12px;font-size:13px}
+.banner{border:1px solid rgba(217,180,90,.4);color:#e9d39c;background:#211d13;padding:12px 16px;border-radius:var(--r);margin-bottom:16px}
+pre.log{background:#0d0d0e;border:1px solid var(--ln);border-radius:6px;padding:8px;font:12px/1.45 "Cascadia Mono",Consolas,monospace;max-height:160px;overflow:auto;direction:ltr;text-align:left;margin:8px 0 0;white-space:pre-wrap;color:var(--tx2)}
 /* live */
-.cfg{display:flex;gap:8px;flex-wrap:wrap}
-.cfg label{display:flex;flex-direction:column;font-size:11px;color:var(--mu);gap:2px}
-.cfg select{min-width:84px}
-canvas{display:block;width:100%;background:var(--pa);border:1px solid #1b2433;border-radius:var(--r)}
-.stats{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0}
-.stat{min-width:90px}.stat .v{font-size:17px;color:var(--hi);direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
-.stat .k{font-size:11px;color:var(--mu)}
-.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.gt{font-size:11px;color:var(--mu);margin:2px 2px}
+.cfg{display:flex;gap:12px;flex-wrap:wrap}
+.cfg label{display:flex;flex-direction:column;font-size:12px;color:var(--mu);gap:4px}
+.cfg select{min-width:96px}
+canvas{display:block;width:100%;background:var(--pa);border:1px solid var(--ln);border-radius:var(--r)}
+.stats{display:flex;gap:24px;flex-wrap:wrap;margin:16px 0}
+.stat{min-width:96px}.stat .v{font-size:20px;color:var(--hi);direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
+.stat .k{font-size:12px;color:var(--mu)}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.gt{font-size:12px;color:var(--mu);margin:4px 2px}
 /* results */
-table.rs{width:100%;border-collapse:collapse;font-size:12px}
-table.rs th{color:var(--mu);font-weight:500;text-align:right;padding:4px 6px;border-bottom:1px solid var(--ln)}
-table.rs td{padding:4px 6px;border-bottom:1px solid #1b2433}
-table.rs tr:hover td{background:#141c28}
-.lg{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;margin-top:4px}
+table.rs{width:100%;border-collapse:collapse;font-size:13px}
+table.rs th{color:var(--mu);font-weight:500;text-align:right;padding:8px;border-bottom:1px solid var(--ln2)}
+table.rs td{padding:8px;border-bottom:1px solid var(--ln)}
+table.rs tr:hover td{background:var(--pa)}
+.st-skip{color:var(--mu)}.st-bad{color:#f09a9c}.st-ok{color:var(--tx2)}
+.lg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-top:8px}
 .lg i{display:inline-block;width:12px;height:3px;vertical-align:middle;margin-inline-end:4px}
-#toast{position:fixed;bottom:12px;left:12px;background:#1b2433;border:1px solid var(--ln);padding:6px 12px;border-radius:var(--r);display:none;max-width:420px;z-index:30}
-#toast.bad{border-color:#a8483f;color:#f0c4bd}
-/* board name chips (owner decision 07.12) */
-.bd{display:inline-block;border-radius:4px;padding:0 7px;font-weight:600;font-size:.92em;line-height:1.5;white-space:nowrap;vertical-align:baseline}
-.bd.mic{color:#ff8f8f;background:rgba(255,107,107,.13);border:1px solid rgba(255,107,107,.45)}
-.bd.dng{color:#8dbdff;background:rgba(106,169,255,.12);border:1px solid rgba(106,169,255,.45)}
+#toast{position:fixed;bottom:16px;left:16px;background:var(--rs);border:1px solid var(--ln2);padding:8px 16px;border-radius:var(--r);display:none;max-width:440px;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+#toast.bad{border-color:rgba(229,72,77,.6);color:#f6c1c2}
+/* board name chips (owner decision 07.12): the sticker colours */
+.bd{display:inline-block;border-radius:6px;padding:0 8px;font-weight:600;font-size:.92em;line-height:1.6;white-space:nowrap;vertical-align:baseline}
+.bd.mic{color:var(--mic);background:rgba(255,107,107,.12);border:1px solid rgba(255,107,107,.4)}
+.bd.dng{color:var(--dng);background:rgba(106,169,255,.11);border:1px solid rgba(106,169,255,.4)}
 /* guided card */
 #det{display:flex;flex-direction:column;align-items:stretch}
-.gcard{border:1px solid var(--ln);background:var(--pa);border-radius:10px;padding:18px 22px;max-width:760px;width:100%;margin:0 auto}
+.gcard{border:1px solid var(--ln);background:var(--pa);border-radius:16px;padding:28px 32px;max-width:920px;width:100%;margin:0 auto;animation:rise .25s var(--ease)}
+@keyframes rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.gtop{display:flex;align-items:center;gap:8px;color:var(--mu);font-size:13px;margin-bottom:8px}
+.gtop .sp{flex:1}
+.gtop b{color:var(--tx2);font-weight:500}
 .ghead{display:flex;align-items:flex-start;gap:12px}
 .ghead h1{flex:1}
-.gprog{color:var(--mu);font-size:12px;margin:2px 0 10px}
-.gprog .sep{margin:0 6px;color:#46536a}
-.gbar{height:4px;background:#1b2433;border-radius:2px;overflow:hidden;margin-bottom:16px}
-.gbar>i{display:block;height:100%;background:#4a6fa8;transition:width .3s}
-.gtext{font-size:22px;line-height:1.5;color:var(--hi);margin:6px 0 18px;min-height:66px}
-.gtext.sm{font-size:17px}
-.gbig{font-size:18px;padding:10px 34px;border-radius:8px}
-.gact{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.gwait{display:flex;align-items:center;gap:12px;color:#aab7c8;font-size:15px}
-.spin{width:18px;height:18px;border:2px solid #2b3a52;border-top-color:#7fa6ea;border-radius:50%;animation:sp 1s linear infinite;flex:none}
+.gtools{display:flex;gap:4px;flex:none}
+.gtools button{padding:4px 10px;font-size:13px}
+.gprog{color:var(--tx2);font-size:13px;margin:8px 0 12px}
+.gprog .sep{margin:0 8px;color:#4a4a50}
+.gbar{height:4px;background:var(--rs);border-radius:2px;overflow:hidden;margin-bottom:24px}
+.gbar>i{display:block;height:100%;background:var(--ac);transition:width .3s var(--ease)}
+.gtext{font-size:24px;line-height:1.55;color:var(--hi);margin:8px 0 24px;min-height:72px}
+.gtext.sm{font-size:18px}
+.gbig{font-size:16px;height:48px;padding:0 28px;border-radius:10px}
+.gsec2{height:48px;padding:0 20px;border-radius:10px;font-size:15px}
+.gact{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.gact .sp{flex:1}
+.gwait{display:flex;align-items:center;gap:12px;color:var(--tx2);font-size:16px}
+.spin{width:18px;height:18px;border:2px solid var(--rs);border-top-color:var(--ac);border-radius:50%;animation:sp 1s linear infinite;flex:none}
 @keyframes sp{to{transform:rotate(360deg)}}
-.okmark{width:30px;height:30px;border-radius:50%;background:var(--ok);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:18px;animation:pop .35s ease-out;flex:none}
-@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
-.cd{font-size:56px;color:var(--hi);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;line-height:1}
-.cd small{font-size:16px;color:var(--mu);margin-inline-start:6px}
-.gerr{border:1px solid #a8483f;background:#2a1614;color:#f0c4bd;padding:10px 12px;border-radius:var(--r);margin-bottom:14px;font-size:15px}
-.gform{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:16px}
-.gform label{display:flex;flex-direction:column;gap:4px;color:var(--mu);font-size:13px}
-.gform input{font-size:20px;width:150px;padding:6px 10px;direction:ltr;text-align:right}
+.okmark{width:32px;height:32px;border-radius:50%;background:var(--ok);color:#0f1a14;display:inline-flex;align-items:center;justify-content:center;animation:pop .3s var(--ease);flex:none}
+.okmark svg.i{width:18px;height:18px;stroke-width:2.2}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+.cd{font-size:64px;color:var(--hi);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;line-height:1;font-weight:300}
+.cd small{font-size:16px;color:var(--mu);margin-inline-start:8px;font-weight:400}
+.gerr{border:1px solid rgba(229,72,77,.45);background:#231617;color:#f6c1c2;padding:12px 16px;border-radius:var(--r);margin-bottom:16px;font-size:15px}
+.gform{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.gform label{display:flex;flex-direction:column;gap:4px;color:var(--tx2);font-size:14px}
+.gform input{font-size:22px;width:160px;padding:8px 12px;direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
 .gform .un{color:var(--mu);font-size:12px}
-.gsec{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;margin:4px 0 18px;font-size:13px}
+.gsec{display:grid;grid-template-columns:120px 1fr;gap:8px 16px;margin:4px 0 24px;font-size:14px}
 .gsec>dt{color:var(--mu)}.gsec>dd{margin:0}
-.gear{display:flex;gap:6px;flex-wrap:wrap}
-.gear span{border:1px solid var(--ln);border-radius:4px;padding:1px 8px;background:#111823}
-.reason{color:#e6c98f;font-size:13px}
-.stopbtn{border-color:#5a3a3a;color:#e0aaa3;font-size:12px;padding:3px 10px}
-.stopbtn:hover{border-color:#a8483f;background:#2a1614}
-details.res{max-width:760px;width:100%;margin:14px auto 0}
-details.res>summary{cursor:pointer;color:var(--mu);padding:6px 0}
-.below{max-width:760px;width:100%;margin:10px auto 0}
-.warn{color:#e6c98f}
+.gear{display:flex;gap:8px;flex-wrap:wrap}
+.gear span{border:1px solid var(--ln2);border-radius:6px;padding:0 8px;background:var(--pa2)}
+.reason{color:var(--wa);font-size:14px}
+.stopbtn{color:#f09a9c}
+.stopbtn:hover{border-color:rgba(229,72,77,.5);background:#231617;color:#f6c1c2}
+details.res{max-width:920px;width:100%;margin:16px auto 0}
+details.res>summary{cursor:pointer;color:var(--tx2);padding:8px 0}
+.below{max-width:920px;width:100%;margin:16px auto 0;color:var(--tx2)}
+.warn{color:var(--wa)}
+/* wiring */
+.wire{display:grid;grid-template-columns:1fr;gap:16px;align-items:start;border:1px solid var(--ln);background:#161618;border-radius:12px;padding:16px;margin:0 0 24px}
+.wire svg.dg{width:100%;max-width:680px;height:auto;display:block;margin:0 auto}
+.wire.side{grid-template-columns:minmax(0,1.3fr) minmax(260px,1fr);gap:24px}
+.wire:not(.side) ol{columns:2;column-gap:32px}.wire li{break-inside:avoid}
+.wire ol{margin:0;padding:0;list-style:none;counter-reset:w}
+.wire li{counter-increment:w;display:flex;gap:12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--ln);font-size:15px;line-height:1.5}
+.wire li:last-child{border-bottom:0}
+.wire li::before{content:counter(w);flex:none;width:22px;height:22px;border-radius:50%;border:1px solid var(--ln2);color:var(--tx2);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-variant-numeric:tabular-nums}
+.wire .wt{font-size:13px;color:var(--mu);margin-bottom:4px}
+.jk{display:inline-block;direction:ltr;unicode-bidi:isolate;font:500 12px/1.5 "Cascadia Mono",Consolas,monospace;border:1px solid var(--ln2);border-bottom-width:2px;border-radius:4px;padding:0 6px;background:var(--pa2);color:var(--tx)}
 /* in-page dialog */
-#dlg{position:fixed;inset:0;background:rgba(5,8,12,.6);display:none;align-items:center;justify-content:center;z-index:20}
+#dlg{position:fixed;inset:0;background:rgba(8,8,9,.66);display:none;align-items:center;justify-content:center;z-index:20}
 #dlg.on{display:flex}
-#dlg .in{background:var(--pa);border:1px solid var(--ln);border-radius:10px;padding:18px 20px;max-width:440px;width:92%}
-#dlg .msg{font-size:15px;color:var(--hi);margin-bottom:16px;line-height:1.5}
+#dlg .in{background:var(--pa);border:1px solid var(--ln2);border-radius:14px;padding:24px;max-width:460px;width:92%}
+#dlg .msg{font-size:16px;color:var(--hi);margin-bottom:20px;line-height:1.55}
 #dlg .btns{display:flex;gap:8px;justify-content:flex-start}
-.modal{position:fixed;inset:0;background:rgba(5,8,12,.6);display:none;align-items:center;justify-content:center;z-index:15}
+.modal{position:fixed;inset:0;background:rgba(8,8,9,.66);display:none;align-items:center;justify-content:center;z-index:15}
 .modal.on{display:flex}
-.modal .in{background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:16px 18px;max-width:900px;width:94%;max-height:86vh;overflow:auto}
+.modal .in{background:var(--bg);border:1px solid var(--ln2);border-radius:16px;padding:24px;max-width:1040px;width:94%;max-height:88vh;overflow:auto}
 /* settings */
-.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--ln);border-radius:var(--r);padding:10px 12px;margin:6px 0;cursor:pointer;max-width:620px}
-.opt.on{border-color:#3d5a8a;background:#132036}
-.opt b{color:var(--hi)}
-.sim{display:flex;gap:6px;align-items:center}
-.sim button{font-size:11px;padding:1px 8px}
-.sim button.on{border-color:var(--ok);color:#bfe6cf}
-.steps3{counter-reset:s;list-style:none;padding:0;margin:10px 0 16px;max-width:620px}
-.steps3 li{counter-increment:s;display:flex;gap:10px;align-items:baseline;padding:8px 0;font-size:15px;border-bottom:1px solid #1b2433}
-.steps3 li::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:50%;background:var(--sel);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px}
-.flok{color:#8fd4ad}.flbad{color:#f0a49b}
+.opt{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--ln);border-radius:var(--r);padding:12px 16px;margin:8px 0;max-width:640px;background:var(--pa)}
+.opt b{color:var(--hi);font-weight:500}
+.sim{display:flex;gap:8px;align-items:center}
+.sim button{font-size:12px;padding:2px 10px}
+.sim button.on{border-color:rgba(76,195,138,.55);color:#b9ead0}
+.steps3{counter-reset:s;list-style:none;padding:0;margin:12px 0 24px;max-width:640px}
+.steps3 li{counter-increment:s;display:flex;gap:12px;align-items:baseline;padding:12px 0;font-size:15px;border-bottom:1px solid var(--ln)}
+.steps3 li::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:50%;border:1px solid var(--ln2);color:var(--tx2);display:inline-flex;align-items:center;justify-content:center;font-size:13px}
+.flok{color:var(--ok)}.flbad{color:#f09a9c}
+@media (max-width:1100px){.wire{grid-template-columns:1fr}#tree{width:260px}}
 </style>
 </head>
 <body>
 <div id="top">
-  <span class="brand">XIAO AUDIO LAB</span>
+  <span class="brand"><i></i>XIAO AUDIO LAB</span>
   <span class="it" id="stTx"><span class="dot"></span><span>—</span></span>
   <span class="it" id="stRx"><span class="dot"></span><span>—</span></span>
   <span class="it" id="stLink"></span>
@@ -193,8 +229,8 @@ details.res>summary{cursor:pointer;color:var(--mu);padding:6px 0}
         <div><div class="gt">קצב נתונים (<bdi>kbps</bdi>) · 60 שניות</div><canvas id="cvKbps" height="110"></canvas></div>
       </div>
       <div class="row" style="margin-top:10px">
-        <button id="btnListen">🔊 שמע ברמקולים</button>
-        <button id="btnRec">⏺ הקלט WAV</button>
+        <button id="btnListen"></button>
+        <button id="btnRec"></button>
         <input id="snapNotes" placeholder="הערות לצילום המצב" style="flex:1;min-width:200px">
         <button id="btnSnap">שמור כתוצאה חופשית</button>
       </div>
@@ -203,7 +239,7 @@ details.res>summary{cursor:pointer;color:var(--mu);padding:6px 0}
     <section class="scr" id="s-results"><div class="pad">
       <div class="row">
         <select id="fStage"></select><select id="fTest"></select><select id="fBoard"></select>
-        <span style="flex:1"></span><a id="csvLink" href="#"><button>⬇ CSV</button></a>
+        <span style="flex:1"></span><a id="csvLink" href="#"><button id="csvBtn">CSV</button></a>
       </div>
       <div class="box" style="margin-top:10px">
         <div class="row sm"><span class="mu">השוואה:</span> מדד <select id="cMetric"></select>
@@ -246,6 +282,7 @@ const api = {
   next: (fields) => api.j('POST', '/api/next', fields ? { fields } : {}),
   retry: () => api.j('POST', '/api/retry', {}),
   skip: () => api.j('POST', '/api/skip', {}),
+  skipTest: (testId) => api.j('POST', '/api/skip-test', { testId }),
   settings: () => api.j('GET', '/api/settings'),
   setSettings: (s) => api.j('POST', '/api/settings', s),
   demoUsb: (on) => api.j('POST', '/api/demo/usb', { on }),
@@ -299,7 +336,21 @@ const CFG_UNIT = { rate: 'Hz', frame_ms: 'ms', txpwr: 'dBm', cpu: 'MHz', gain: '
 const LINK_NAME = { usb: 'USB', udp: 'WiFi UDP', tcp: 'WiFi TCP', espnow: 'ESP-NOW', ble: 'BLE' };
 const SIGNAL_NAME = { tone1k: 'טון 1 kHz מהרמקול', sweep: 'סוויפ 100 Hz-8 kHz', silence: 'שקט', clicks: 'קליקים 1/ש\'', speech: 'דיבור (אתה מדבר)', none: 'בלי אות מהמחשב' };
 const PHASE_NAME = { start: 'מתחיל', config: 'שולח הגדרות', settle: 'התייצבות', record: 'מקליט', analyse: 'מנתח', wait: 'ממתין לך' };
-const STATUS_NAME = { done: 'הסתיים', stopped: 'נעצר', running: 'רץ', snapshot: 'צילום מצב', error: 'שגיאה', failed: 'נכשל' };
+const STATUS_NAME = { done: 'הסתיים', stopped: 'נעצר', running: 'רץ', snapshot: 'צילום מצב', error: 'שגיאה', failed: 'נכשל', skipped: 'דולג' };
+/* ===== icons: one line set (lucide shapes), 16 px, stroke 1.5 ===== */
+const ICONS = {
+  check: '<path d="M20 6 9 17l-5-5"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', play: '<path d="M7 4.5v15l12-7.5z"/>',
+  vol: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>', volx: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>',
+  rec: '<circle cx="12" cy="12" r="6"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>', down: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+  pen: '<path d="M16 3.5l4.5 4.5L8 20.5H3.5V16z"/>', chev: '<path d="m15 18-6-6 6-6"/>',
+  skip: '<path d="M5 4.5v15l10-7.5z"/><path d="M19 5v14"/>', plug: '<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/>',
+  tests: '<path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3M7.5 15h9"/>',
+  boards: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1.5V5M15 1.5V5M9 19v3.5M15 19v3.5M1.5 9H5M1.5 15H5M19 9h3.5M19 15h3.5"/>',
+  live: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>', results: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
+  settings: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'
+};
+const DIRECTIONAL = { skip: 1, chev: 1 };
+const icon = (n, cls) => '<svg class="i' + (DIRECTIONAL[n] ? ' flip' : '') + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
 const ROLE_NAME = { tx: 'מיקרופון', rx: 'דונגל' };
 const bdChip = (role) => role === 'tx' ? '<span class="bd mic">מיקרופון</span>' : role === 'rx' ? '<span class="bd dng">דונגל</span>' : '';
 const SERIES = ['#5b8def', '#3fb6b0', '#d9a441', '#a07be0', '#c0c8d4', '#d08770', '#7fb0d8', '#b5a46a'];
@@ -435,28 +486,20 @@ function show(s) {
 const SCREENS = ['tests', 'boards', 'live', 'results', 'settings'];
 
 /* ===== settings screen (U7) ===== */
-async function loadSettings() { const r = await safe(api.settings(), 'טעינת ההגדרות'); if (r) S.settings = { cable: r.cable || 'cut' }; }
+// v0.3: the cut-cable switch is gone. The mic is on a regular USB cable; the app says when to plug and unplug it.
 function renderSettings() {
-  const c = cable(); const st = S.state || {};
-  let h = '<h1>כבל ה-USB של ה' + bdChip('tx') + '</h1><div class="mu sm" style="margin-bottom:6px">אפשר להחליף בכל רגע, גם באמצע בדיקה.</div>';
-  h += '<div class="opt' + (c === 'cut' ? ' on' : '') + '" data-cable="cut"><input type="radio" name="cab"' + (c === 'cut' ? ' checked' : '') + '><div><b>חתוך</b> (ברירת מחדל)<div class="sm">כבל שהחוט האדום (5 V) שלו חתוך: נתונים עוברים, החשמל מגיע רק מהספק. הכבל נשאר מחובר כל הזמן ולא מנתקים כלום.</div></div></div>';
-  h += '<div class="opt' + (c === 'regular' ? ' on' : '') + '" data-cable="regular"><input type="radio" name="cab"' + (c === 'regular' ? ' checked' : '') + '><div><b>רגיל</b><div class="sm">כבל USB רגיל. האפליקציה תגיד מתי לחבר ומתי לנתק, ותזהה לבד שעשית את זה.</div></div></div>';
-  h += '<div class="row" style="margin:10px 0 22px"><button id="bCable">הרץ בדיקת כבל</button><span class="mu sm">מוודא שהכבל החתוך באמת מעביר נתונים בלי 5 V.</span></div>';
+  const st = S.state || {};
+  let h = '<h1 style="margin-bottom:8px">הגדרות</h1>';
+  h += '<div class="opt">' + icon('plug') + '<div><b>כבל USB רגיל ל' + bdChip('tx') + '</b><div class="sm mu">לפני מדידת זרם האפליקציה תגיד לנתק את ה-USB, ואחרי המדידה לחבר בחזרה. היא מזהה לבד שעשית את זה.</div></div></div>';
+  h += '<div class="opt"><div><b>תיקיית התוצאות</b><div class="sm mu"><bdi class="ltr">' + esc(st.resultsDir || '') + '</bdi></div></div></div>';
   if (st.demo) {
     const sm = simState();
-    h += '<h1>סימולציה (מצב הדגמה)</h1><div class="mu sm" style="margin-bottom:8px">אין לוחות אמיתיים. הכפתורים מדמים את מה שהידיים שלך עושות.</div><div class="sim">' +
+    h += '<h1 style="margin:32px 0 8px">סימולציה (מצב הדגמה)</h1><div class="mu sm" style="margin-bottom:12px">אין לוחות אמיתיים. הכפתורים מדמים את מה שהידיים שלך עושות.</div><div class="sim">' +
       '<button data-sim="usb" class="' + (sm.usb ? 'on' : '') + '" style="font-size:13px;padding:4px 12px">USB של המיקרופון: ' + (sm.usb ? 'מחובר' : 'מנותק') + '</button>' +
       '<button data-sim="supply" class="' + (sm.supply ? 'on' : '') + '" style="font-size:13px;padding:4px 12px">ספק: ' + (sm.supply ? 'דולק' : 'כבוי') + '</button></div>';
   }
   $('setPad').innerHTML = h;
   wireSim($('setPad'));
-  document.querySelectorAll('[data-cable]').forEach((o) => o.onclick = async () => {
-    const v = o.dataset.cable; if (v === cable()) return;
-    const r = await safe(api.setSettings({ cable: v }), 'שמירת ההגדרה');
-    if (r) { S.settings = { ...(S.settings || {}), cable: r.cable || v }; toast(v === 'cut' ? 'כבל חתוך: לא צריך לחבר ולנתק' : 'כבל רגיל: האפליקציה תגיד מתי לחבר ולנתק'); }
-    renderSettings();
-  });
-  $('bCable').onclick = () => { if (!S.byId['x00-cable-check']) { toast('בדיקת הכבל לא נמצאה ברשימת הבדיקות', true); return; } S.sel = 'x00-cable-check'; show('tests'); };
 }
 
 /* ===== top bar ===== */
@@ -511,19 +554,22 @@ function renderTree() {
     const ts = S.cat.tests.filter((t) => String(t.stage) === String(st.id)).sort((a, b) => (a.needs_gear ? 1 : 0) - (b.needs_gear ? 1 : 0));
     const dn = ts.filter((t) => S.done[t.id]).length;
     const open = S.open[st.id] !== undefined ? S.open[st.id] : (ts.some((t) => t.id === S.sel || t.id === arTest));
-    h += '<div class="stg"><div class="h" data-st="' + esc(st.id) + '">' + (open ? '▾' : '▸') + ' <b>' + esc(st.name) + '</b> <span class="num xs">' + dn + '/' + ts.length + '</span></div>';
+    h += '<div class="stg"><div class="h' + (open ? ' op' : '') + '" data-st="' + esc(st.id) + '">' + icon('chev') + '<b>' + esc(st.name) + '</b><span class="num xs">' + dn + '/' + ts.length + '</span></div>';
     if (open) for (const t of ts) {
-      h += '<div class="ti' + (S.sel === t.id ? ' on' : '') + '" data-t="' + esc(t.id) + '"><span class="ck">' + (S.done[t.id] ? '✓' : '') + '</span><span>' + bidi(t.title) + (arTest === t.id ? ' <span class="mu">· רץ</span>' : '') + (t.needs_gear ? ' <span class="mu xs" title="' + esc(t.needs_gear) + '">· דורש ציוד</span>' : '') + '</span></div>';
+      const last = runsFor(t.id)[0]; const skipped = last && last.status === 'skipped' && !S.done[t.id];
+      const tag = arTest === t.id ? '<span class="tag run">רץ</span>' : skipped ? '<span class="tag">דולג</span>' : t.needs_gear ? '<span class="tag" title="' + esc(t.needs_gear) + '">דורש ציוד</span>' : '';
+      h += '<div class="ti' + (S.sel === t.id ? ' on' : '') + '" data-t="' + esc(t.id) + '"><span class="ck">' + (S.done[t.id] ? icon('check') : '') + '</span><span class="tt">' + bidi(t.title) + '</span>' + tag +
+        (arTest !== t.id ? '<button class="sk" data-skip="' + esc(t.id) + '" title="דלג על הבדיקה">' + icon('skip') + '</button>' : '') + '</div>';
     }
     h += '</div>';
   }
   el.innerHTML = h;
+  el.querySelectorAll('[data-skip]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); skipTest(b.dataset.skip); });
   el.querySelectorAll('.h').forEach((x) => x.onclick = () => { const id = x.dataset.st; const ts = S.cat.tests.filter((t) => String(t.stage) === id); const cur = S.open[id] !== undefined ? S.open[id] : ts.some((t) => t.id === S.sel); S.open[id] = !cur; renderTree(); });
   el.querySelectorAll('.ti').forEach((x) => x.onclick = () => { S.sel = x.dataset.t; renderTree(); renderDetail(); });
 }
 function runsFor(testId) { return S.runs.filter((r) => r.testId === testId); }
 function stepColKey(t, run) { return (t.sweep && t.sweep.key) || (run && run.sweepKey) || null; }
-function cable() { return (S.settings && S.settings.cable) || (S.state && S.state.settings && S.state.settings.cable) || 'cut'; }
 // UI-side preflight, mirrors the host's (spec "Before the run"); the host still has the final word
 function runBlock(t) {
   const ar = activeRun(); if (ar) return pick(ar, 'testId', 'test') === t.id ? '' : 'בדיקה אחרת רצה עכשיו.';
@@ -532,7 +578,7 @@ function runBlock(t) {
   if (!rx) return 'הדונגל לא מחובר. חבר אותו ב-USB (לשונית "לוחות וצריבה").';
   const fw = rx.fw || (rx.sta && rx.sta.fw); if (st.fwExpected && fw && fw !== st.fwExpected) return 'גרסת התוכנה בדונגל ישנה. צרוב אותו מחדש.';
   const mode = t.mode || 'radio'; const tx = boardBy('tx');
-  if (t.id !== 'x00-cable-check' && (mode === 'usb' || (mode === 'power' && cable() === 'cut')) && !tx) return 'המיקרופון לא נראה ב-USB. הדלק את הספק ובדוק שהכבל מחובר.';
+  if (mode === 'usb' && !tx && !(t.prep || []).some((c) => c.wait === 'mic_usb_on')) return 'המיקרופון לא נראה ב-USB. חבר אותו בכבל USB.';
   if (mode === 'radio' && !(t.prep || []).some((c) => c.wait === 'mic_link') && !(rx.sta && rx.sta.peer === 'connected')) return 'המיקרופון לא מחובר לדונגל ברדיו.';
   return '';
 }
@@ -570,13 +616,99 @@ function renderDetail() {
   const rn = $('runNotes'); if (rn) rn.onchange = async () => { const r = await safe(api.step(run.id, 0, { notes: rn.value }), 'שמירת הערות'); if (r) { run.notes = rn.value; toast('ההערות נשמרו'); } };
   wireStepTable(el, t, run);
 }
+// test order = the list order (stage, then catalog order, gear-needing tests last)
+function orderedTests() {
+  const out = [];
+  for (const st of S.cat.stages) out.push(...S.cat.tests.filter((t) => String(t.stage) === String(st.id)).sort((a, b) => (a.needs_gear ? 1 : 0) - (b.needs_gear ? 1 : 0)));
+  for (const t of S.cat.tests) if (!out.includes(t)) out.push(t);
+  return out;
+}
+function nextTestId(id) { const o = orderedTests(); const i = o.findIndex((t) => t.id === id); for (let k = i + 1; k < o.length; k++) if (!S.done[o[k].id]) return o[k].id; return o[i + 1] ? o[i + 1].id : id; }
+function gtopHtml(t) {
+  const o = orderedTests(); const i = o.indexOf(t); const st = S.cat.stages.find((s) => String(s.id) === String(t.stage));
+  return '<div class="gtop"><span>בדיקה <bdi class="num">' + (i + 1) + '</bdi> מתוך <bdi class="num">' + o.length + '</bdi></span>' + (st ? '<span class="sep">·</span><b>' + bidi(st.name) + '</b>' : '') + '<span class="sp"></span><span class="ltr xs">' + esc(t.id) + '</span></div>';
+}
+// skip a whole test: running -> it ends as skipped (host puts the board back), else a "skipped" record; then the next test
+async function skipTest(id) {
+  const ar = activeRun(); const running = ar && pick(ar, 'testId', 'test') === id;
+  if (running && !await ask('לדלג על הבדיקה הזו? מה שכבר נמדד נשמר, והבדיקה תסומן "דולג". אפשר להריץ אותה אחר כך.', 'דלג', 'המשך בבדיקה')) return;
+  const r = await safe(api.skipTest(id), 'הדילוג'); if (!r) return;
+  if (running) { S.afterSkip = id; toast('מדלג. ' + 'אם צריך, האפליקציה תבקש להחזיר את המיקרופון למצב רגיל.'); poll(); return; }
+  toast('הבדיקה סומנה "דולג"');
+  await loadResults(); S.sel = nextTestId(id); renderTree(); renderDetail();
+}
+/* ===== wiring diagrams (catalog: wiring {diagram, steps}) ===== */
+function wiringOf(t) { const w = t && t.wiring; return w && (w.diagram || (w.steps && w.steps.length)) ? w : null; }
+function wireHtml(w, side) {
+  const svg = wiringSvg(w.diagram);
+  const steps = (w.steps || []).map((s) => '<li><span>' + wtext(s) + '</span></li>').join('');
+  return '<div class="wire' + (side ? ' side' : '') + '"><div>' + (svg || '<div class="empty">אין שרטוט לחיבור הזה.</div>') + '</div><div><div class="wt">איך מחברים</div>' + (steps ? '<ol>' + steps + '</ol>' : '<div class="mu sm">אין צעדים.</div>') + '</div></div>';
+}
+// step text: like card text, plus jack names (COM / mA / VΩ / BAT+ / BAT−) as small LTR keycaps
+function wtext(s) { return String(s == null ? '' : s).split(/(\bCOM\b|\bmA\b|VΩ|V\/Ω|\bBAT\+|\bBAT[−-])/).map((p, i) => i % 2 ? '<span class="jk">' + esc(p) + '</span>' : gtext(p)).join(''); }
+function openWiring(t) {
+  const w = wiringOf(t); if (!w) return;
+  $('runModalIn').innerHTML = '<div class="row" style="margin-bottom:16px"><h1 style="flex:1">איך מחברים · ' + bidi(t.title) + '</h1><button id="rmClose">' + icon('x') + 'סגור</button></div>' + wireHtml(w, true);
+  $('runModal').classList.add('on');
+  const close = () => $('runModal').classList.remove('on');
+  $('rmClose').onclick = close; $('runModal').onclick = (e) => { if (e.target === $('runModal')) close(); };
+}
+// clean schematic drawings; LTR coordinates, Hebrew labels; red / black wires; boards marked with their sticker colour
+function wiringSvg(id) {
+  const D = { usb: 1, dongle_usb: 1, supply: 1, supply_meters: 1, scope: 1, radio: 1, battery: 1 }; if (!D[id]) return '';
+  const RED = '#e5484d', BLK = '#0a0a0a', USB = '#8b8b93', LBL = '#a1a1a6', TXT = '#ededed', BOX = '#232325', LN = 'rgba(237,237,237,.18)';
+  const H = id === 'scope' ? 400 : 330; let s = '';
+  const t = (x, y, str, o) => '<text x="' + x + '" y="' + y + '" fill="' + ((o && o.c) || LBL) + '" font-size="' + ((o && o.fs) || 12) + '" text-anchor="' + ((o && o.a) || 'middle') + '"' + (o && o.w ? ' font-weight="' + o.w + '"' : '') + (o && o.ltr ? ' direction="ltr" font-family="Cascadia Mono,Consolas,monospace"' : '') + '>' + esc(str) + '</text>';
+  const box = (x, y, w, h, title, sub) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="8" fill="' + BOX + '" stroke="' + LN + '"/>' + t(x + w / 2, y + 22, title, { c: TXT, fs: 13, w: 500 }) + (sub ? t(x + w / 2, y + 40, sub, { fs: 11 }) : '');
+  const wire = (d, c, dash) => (c === BLK ? '<path d="' + d + '" fill="none" stroke="#6b6b72" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>' : '') +
+    '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="' + (c === USB ? 4 : 3) + '" stroke-linecap="round" stroke-linejoin="round"' + (dash ? ' stroke-dasharray="7 6"' : '') + '/>';
+  const jack = (x, y, name, c) => '<circle cx="' + x + '" cy="' + y + '" r="6" fill="#141415" stroke="' + (c || LN) + '" stroke-width="2"/>' + t(x, y - 11, name, { fs: 10, ltr: 1, c: TXT });
+  const pad = (x, y, name) => '<rect x="' + (x - 9) + '" y="' + (y - 5) + '" width="18" height="10" rx="2" fill="#c9a24a"/>' + '<rect x="' + (x - 19) + '" y="' + (y + 10) + '" width="38" height="16" rx="3" fill="#141415"/>' + t(x, y + 22, name, { fs: 10, ltr: 1, c: TXT });
+  const board = (x, y, mic) => '<rect x="' + x + '" y="' + y + '" width="112" height="66" rx="6" fill="#1d2a22" stroke="' + LN + '"/>' +
+    '<rect x="' + (x + 8) + '" y="' + (y + 8) + '" width="28" height="14" rx="3" fill="' + (mic ? '#ff6b6b' : '#6aa9ff') + '"/>' +
+    '<rect x="' + (x + 44) + '" y="' + (y - 8) + '" width="24" height="12" rx="2" fill="#9a9aa2"/>' +
+    t(x + 70, y + 20, mic ? 'מיקרופון' : 'דונגל', { c: mic ? '#ff8f8f' : '#8dbdff', fs: 13, w: 600 }) + t(x + 56, y + 40, mic ? 'XIAO S3 Sense' : 'XIAO S3', { fs: 10, ltr: 1 }) + t(x + 56, y + 56, mic ? 'מדבקה אדומה' : 'מדבקה כחולה', { fs: 10 });
+  const ant = (x, y) => '<path d="M' + x + ' ' + y + 'v-30" stroke="' + TXT + '" stroke-width="2"/><circle cx="' + x + '" cy="' + (y - 32) + '" r="3" fill="' + TXT + '"/>' + t(x + 6, y - 40, 'אנטנה U.FL', { fs: 10, a: 'start' });
+  // fixed slots: BB top-left, meter A top-centre, supply / LiPo top-right; dongle bottom-left, mic bottom-centre, meter B bottom-right
+  const BB = () => '<rect x="16" y="20" width="132" height="84" rx="6" fill="' + BOX + '" stroke="' + LN + '"/><rect x="26" y="30" width="112" height="62" rx="3" fill="#141415"/>' + t(82, 66, 'BB', { c: TXT, fs: 15, w: 600, ltr: 1 }) +
+    '<path d="M6 104h152l-10 12H16z" fill="#2c2c2f" stroke="' + LN + '"/>' + t(110, 132, 'מחשב נייד', { fs: 11 });
+  const mic = (powerOnly) => board(236, 206, true) + (powerOnly ? '' : '') + pad(262, 286, 'BAT+') + pad(322, 286, 'BAT−') + '<path d="M246 286h96" stroke="' + LN + '" stroke-dasharray="2 3"/>' + t(170, 300, 'הפדים בגב הלוח', { fs: 10 });
+  const dongle = () => board(30, 206, false);
+  const supply = (lipo) => lipo ? '<rect x="420" y="26" width="124" height="70" rx="10" fill="#2a2620" stroke="' + LN + '"/>' + t(482, 54, 'סוללת LiPo', { c: TXT, fs: 13, w: 500 }) + t(482, 74, '3.7 V', { fs: 11, ltr: 1 }) + jack(452, 96, '+', RED) + jack(512, 96, '−', '#9a9aa2')
+    : box(420, 20, 124, 82, 'ספק מעבדה', '') + '<rect x="436" y="46" width="92" height="22" rx="3" fill="#1c1710"/>' + t(482, 62, '3.90 V', { c: '#e3a23b', fs: 13, ltr: 1, w: 500 }) + jack(452, 102, '+', RED) + jack(512, 102, '−', '#9a9aa2');
+  const meterA = () => box(216, 14, 152, 96, 'מודד A', 'זרם, בטור') + jack(250, 96, 'COM', '#9a9aa2') + jack(292, 96, 'mA', RED) + jack(334, 96, 'VΩ');
+  const meterB = () => box(420, 196, 124, 96, 'מודד B', 'מתח, במקביל') + jack(452, 278, 'COM', '#9a9aa2') + jack(512, 278, 'VΩ', RED);
+  const usbMic = (dash) => wire('M150 70 C200 70 200 160 290 160 L290 198', USB, dash) + t(190, 150, dash ? 'USB לפי האפליקציה' : 'USB-C', { fs: 10 });
+  const usbDongle = () => wire('M60 116 L60 198', USB) + t(70, 166, 'USB-C', { fs: 10, a: 'start' });
+  const srcX = 452, srcY = (lipo) => lipo ? 96 : 102;
+  const direct = (lipo) => wire('M' + srcX + ' ' + srcY(lipo) + ' C452 180 262 200 262 280', RED) + wire('M512 ' + srcY(lipo) + ' C512 150 400 150 398 200 L398 270 C398 296 350 296 322 292', BLK);
+  const series = (lipo) => wire('M' + srcX + ' ' + srcY(lipo) + ' C452 150 292 150 292 102', RED) + wire('M250 102 C250 170 240 250 262 280', RED) + wire('M512 ' + srcY(lipo) + ' C512 150 400 150 398 200 L398 270 C398 296 350 296 322 292', BLK);
+  const parallelB = () => wire('M512 284 C512 320 300 330 266 292', RED) + wire('M452 284 C452 310 360 312 326 292', BLK);
+  if (id === 'usb') s = BB() + dongle() + usbDongle() + board(236, 206, true) + usbMic(false);
+  else if (id === 'dongle_usb') s = BB() + dongle() + usbDongle() + board(236, 206, true) + usbMic(false);
+  else if (id === 'supply') s = BB() + dongle() + usbDongle() + supply(false) + mic() + usbMic(true) + direct(false);
+  else if (id === 'supply_meters' || id === 'scope') s = BB() + dongle() + usbDongle() + supply(false) + meterA() + mic() + meterB() + usbMic(true) + series(false) + parallelB();
+  else if (id === 'battery') s = BB() + dongle() + usbDongle() + supply(true) + meterA() + mic() + series(true);
+  else if (id === 'radio') {
+    s = BB() + dongle() + usbDongle() + ant(130, 214) + supply(false) + mic() + direct(false) + ant(340, 214) +
+      '<path d="M150 170q-8 12 0 24M162 162q-14 20 0 40M320 170q8 12 0 24M308 162q14 20 0 40" fill="none" stroke="#e3a23b" stroke-width="1.5" stroke-dasharray="3 4"/>' +
+      t(235, 186, 'רדיו', { fs: 12, c: TXT }) + t(292, 160, 'רחוק מ-BB', { fs: 10 }) + t(482, 130, 'או LiPo', { fs: 10 });
+  }
+  if (id === 'scope') {
+    s += box(24, 330, 160, 62, 'סקופ, ערוץ 1', 'פרוב על פדי הסוללה') +
+      wire('M184 352 C230 352 250 330 262 292', '#e3a23b') + '<circle cx="262" cy="290" r="4" fill="#e3a23b"/>' + t(214, 330, 'קצה הפרוב', { fs: 10 }) +
+      wire('M184 372 C260 384 330 372 326 294', BLK) + t(300, 392, 'תפסנית אדמה', { fs: 10 }) + t(482, 130, 'או LiPo', { fs: 10 });
+  }
+  if (s.includes('#c9a24a')) s += pad(262, 286, 'BAT+') + pad(322, 286, 'BAT−');   // pad names on top of the wires
+  return '<svg class="dg" viewBox="0 0 560 ' + H + '" role="img" aria-label="שרטוט חיבור">' + s + '</svg>';
+}
 function beforeHtml(t) {
-  let h = '<div class="ghead"><h1>' + bidi(t.title) + '</h1><span class="mu xs ltr">' + esc(t.id) + '</span></div>';
-  h += '<div class="why" style="font-size:14px">' + gtext(t.why) + '</div>';
+  let h = gtopHtml(t) + '<div class="ghead"><h1>' + bidi(t.title) + '</h1></div>';
+  h += '<div class="why" style="font-size:15px">' + gtext(t.why) + '</div>';
   h += '<dl class="gsec">';
   if (t.needs_gear) h += '<dt>דורש ציוד</dt><dd class="warn">' + bidi(t.needs_gear) + ' (עוד אין לך. אפשר לדלג על הבדיקה הזו)</dd>';
   if (t.gear && t.gear.length) h += '<dt>על השולחן</dt><dd class="gear">' + t.gear.map((g) => '<span>' + bidi(g) + '</span>').join('') + '</dd>';
-  if (t.mode) h += '<dt>איפה ' + bdChip('tx') + '</dt><dd>' + esc(MODE_NAME[t.mode] || t.mode) + (t.mode === 'power' ? ' · כבל <b>' + (cable() === 'cut' ? 'חתוך' : 'רגיל') + '</b>' : '') + '</dd>';
+  if (t.mode) h += '<dt>איפה ' + bdChip('tx') + '</dt><dd>' + esc(MODE_NAME[t.mode] || t.mode) + (t.mode === 'power' ? ' · USB רק כשהאפליקציה מבקשת' : '') + '</dd>';
   const ps = Object.keys(t.params || {});
   if (ps.length) h += '<dt>המחשב מגדיר</dt><dd class="chips" style="margin:0">' + ps.map((k) => cfgChipHtml(k, t.params[k])).join('') + '</dd>';
   if (t.sweep) h += '<dt>משנה בכל צעד</dt><dd><span class="chip sw">' + esc(CFG_LABEL[t.sweep.key] || t.sweep.key) + ': <bdi>' + esc(t.sweep.values.map((v) => cfgVal(t.sweep.key, v)).join(' → ')) + '</bdi></span></dd>';
@@ -587,12 +719,15 @@ function beforeHtml(t) {
   h += '</dl>';
   if (t.setup && t.setup.length) h += '<details style="margin:-8px 0 14px"><summary class="mu sm">הסבר מלא</summary><ol class="setup">' + t.setup.map((s) => '<li>' + gtext(s) + '</li>').join('') + '</ol></details>';
   const why = runBlock(t);
-  h += '<div class="gact"><button class="pri gbig" id="bRun"' + (why ? ' disabled' : '') + '>התחל</button>' + (why ? '<span class="reason">' + gtext(why) + '</span>' : '<span class="mu sm">' + ((t.prep || []).length ? 'האפליקציה תגיד לך מה לעשות, צעד אחרי צעד.' : '') + '</span>') + '</div>';
+  h += '<div class="gact"><button class="pri gbig" id="bRun"' + (why ? ' disabled' : '') + '>' + icon('play') + 'התחל</button>' + (why ? '<span class="reason">' + gtext(why) + '</span>' : '<span class="mu sm">' + ((t.prep || []).length ? 'האפליקציה תגיד לך מה לעשות, צעד אחרי צעד.' : '') + '</span>') +
+    '<span class="sp"></span><button class="gsec2" id="bSkipT">' + icon('skip') + 'דלג על הבדיקה</button></div>';
+  const w = wiringOf(t); if (w) h += '<div style="margin-top:32px">' + wireHtml(w) + '</div>';
   return h;
 }
 function guideHtml(t, ar) {
   const g = ar.guide || {};
-  let h = '<div class="ghead"><h1>' + bidi(t.title) + '</h1><button class="stopbtn" id="bStop">עצור בדיקה</button></div>';
+  let h = gtopHtml(t) + '<div class="ghead"><h1>' + bidi(t.title) + '</h1><div class="gtools">' + (wiringOf(t) ? '<button class="ghost" id="bWire">' + icon('plug') + 'איך מחברים</button>' : '') +
+    '<button id="bSkipT">' + icon('skip') + 'דלג על הבדיקה</button><button class="ghost stopbtn" id="bStop">' + icon('stop') + 'עצור</button></div></div>';
   const parts = [];
   if (isNum(g.step) && g.step > 0) parts.push('צעד <bdi class="num">' + g.step + '</bdi> מתוך <bdi class="num">' + (g.steps || '?') + '</bdi>');
   else parts.push('הכנה');
@@ -606,7 +741,7 @@ function guideHtml(t, ar) {
     return h;
   }
   if (G.okUntil > Date.now()) { // ✓ for the auto wait that just happened
-    h += '<div class="gtext sm" style="opacity:.6">' + gtext(G.okPrevText, g.value) + '</div><div class="gwait"><span class="okmark">✓</span><span>' + esc(G.okText) + '</span></div>';
+    h += '<div class="gtext sm" style="opacity:.6">' + gtext(G.okPrevText, g.value) + '</div><div class="gwait"><span class="okmark">' + icon('check') + '</span><span>' + esc(G.okText) + '</span></div>';
     return h;
   }
   const big = (g.kind === 'input' || g.kind === 'error') ? ' sm' : '';
@@ -615,7 +750,7 @@ function guideHtml(t, ar) {
   h += '<div class="gtext' + big + '">' + (onlyRating ? 'האזן להקלטה ותן ציון שמיעה מ-1 (גרוע) עד 5 (מצוין).' : gtext(g.text, g.value)) + '</div>';
   if (g.kind === 'next') h += '<div class="gact"><button class="pri gbig" id="gNext">הבא</button></div>';
   else if (g.kind === 'auto') {
-    if (g.met) h += '<div class="gwait"><span class="okmark">✓</span><span>' + esc(WAIT_DONE[g.wait] || 'בוצע') + '</span></div>';
+    if (g.met) h += '<div class="gwait"><span class="okmark">' + icon('check') + '</span><span>' + esc(WAIT_DONE[g.wait] || 'בוצע') + '</span></div>';
     else h += '<div class="gwait"><span class="spin"></span><span>' + esc(WAIT_NAME[g.wait] || 'ממתין…') + '</span></div>' + (S.state && S.state.demo && g.wait !== 'config' ? '<div class="mu sm" style="margin-top:10px">בהדגמה: השתמש בכפתורי הסימולציה בפס העליון.</div>' : '');
   } else if (g.kind === 'countdown') {
     h += '<div class="cd" id="gCd">' + (isNum(g.secsLeft) ? Math.ceil(g.secsLeft) : '…') + '<small>שניות</small></div>';
@@ -626,14 +761,13 @@ function guideHtml(t, ar) {
     if (ls) {
       const mv = (t.metrics || []).filter((m) => m !== 'fr' && metricVal(ls.metrics, m) !== undefined && metricVal(ls.metrics, m) !== null).slice(0, 5)
         .map((m) => esc((METRICS[m] || [m])[0]) + ' <bdi class="num">' + fmtNum(metricVal(ls.metrics, m), m) + ' ' + esc((METRICS[m] || [])[1] || '') + '</bdi>');
-      if (mv.length || ls.wav) h += '<div class="row sm" style="gap:14px;margin:6px 0 10px;flex-wrap:wrap">' + (ls.wav ? '<button id="gPlay" data-wav="' + esc(ls.wav) + '" style="padding:6px 14px">▶ נגן את ההקלטה</button>' : '') + mv.map((x) => '<span class="mu">' + x + '</span>').join('') + '</div>';
+      if (mv.length || ls.wav) h += '<div class="row sm" style="gap:14px;margin:6px 0 10px;flex-wrap:wrap">' + (ls.wav ? '<button id="gPlay" data-wav="' + esc(ls.wav) + '" style="padding:6px 14px">' + icon('play') + 'נגן את ההקלטה</button>' : '') + mv.map((x) => '<span class="mu">' + x + '</span>').join('') + '</div>';
     }
     h += '<div class="gform">' + (g.fields || []).map((f) => { const m = MANUAL[f] || [f, '']; const txt = m[1] === 'טקסט';
       return '<label><span>' + esc(m[0]) + (txt ? '' : ' <span class="un">(<bdi>' + esc(m[1]) + '</bdi>)</span>') + '</span><input data-gf="' + esc(f) + '"' + (ls && ls.fields[f] !== undefined && ls.fields[f] !== null && ls.fields[f] !== '' ? ' value="' + esc(ls.fields[f]) + '"' : '') + (txt ? ' style="direction:rtl;text-align:right"' : ' inputmode="decimal"') + '></label>'; }).join('') + '</div>';
     h += '<div class="gact"><button class="pri gbig" id="gSave">שמור והמשך</button><span class="mu sm" id="gFormErr"></span></div>';
   } else if (g.kind === 'error') {
-    h += '<div class="gact"><button class="pri gbig" id="gRetry">נסה שוב</button><button id="gSkip" style="padding:9px 18px">דלג על הצעד</button>' +
-      (t.id === 'x00-cable-check' && cable() === 'cut' ? '<button id="gRegular" style="padding:9px 18px">עבור לכבל רגיל</button>' : '') + '</div>';
+    h += '<div class="gact"><button class="pri gbig" id="gRetry">נסה שוב</button><button class="gsec2" id="gSkip">דלג על הצעד</button></div>';
   } else h += '<div class="gwait"><span class="spin"></span>ממתין…</div>';
   return h;
 }
@@ -644,7 +778,8 @@ function wireGuide(t, ar, running) {
   one('gNext', () => api.next(), 'המעבר');
   one('gRetry', () => api.retry(), 'נסה שוב');
   one('gSkip', () => api.skip(), 'הדילוג');
-  const gr = $('gRegular'); if (gr) gr.onclick = async () => { const r = await safe(api.setSettings({ cable: 'regular' }), 'שינוי הכבל'); if (!r) return; S.settings = { ...(S.settings || {}), cable: 'regular' }; await safe(api.stop(), 'העצירה'); toast('עברת לכבל רגיל. האפליקציה תגיד מתי לחבר ולנתק.'); poll(); };
+  const bk = $('bSkipT'); if (bk) bk.onclick = () => skipTest(t.id);
+  const bw = $('bWire'); if (bw) bw.onclick = () => openWiring(t);
   const gp = $('gPlay'); if (gp) gp.onclick = () => { const w = gp.dataset.wav; const p = $('player'); p.src = api.wavUrl(w.indexOf('/') < 0 ? pick(ar, 'id', 'runId') + '/' + w : w); p.play().catch((e) => toast('הנגינה נכשלה: ' + e.message, true)); };
   const gs = $('gSave'); if (gs) {
     const inputs = [...document.querySelectorAll('[data-gf]')];
@@ -680,9 +815,9 @@ function stepTable(t, run) {
   if (sk) h += '<th>' + esc(CFG_LABEL[sk] || sk) + (CFG_UNIT[sk] ? '<span class="u">' + CFG_UNIT[sk] + '</span>' : '') + '</th>';
   // Hebrew unit labels win over the host units map (host map only for metrics we do not know)
   for (const m of t.metrics) h += '<th>' + esc((METRICS[m] || [m])[0]) + '<span class="u"><bdi>' + esc((METRICS[m] || [])[1] || S.units[m] || '') + '</bdi></span></th>';
-  for (const m of manual) h += '<th>' + esc((MANUAL[m] || [m])[0]) + ' ✎<span class="u"><bdi>' + esc((MANUAL[m] || ['', ''])[1]) + '</bdi></span></th>';
+  for (const m of manual) h += '<th>' + esc((MANUAL[m] || [m])[0]) + ' ' + icon('pen', 'xs') + '<span class="u"><bdi>' + esc((MANUAL[m] || ['', ''])[1]) + '</bdi></span></th>';
   if (hasRating) h += '<th>שמיעה<span class="u">1-5</span></th>';
-  if (hasNotes) h += '<th>הערות ✎</th>';
+  if (hasNotes) h += '<th>הערות ' + icon('pen') + '</th>';
   h += '</tr></thead><tbody>';
   run.steps.forEach((s, idx) => {
     const warn = s.raw.warn || '';
@@ -699,7 +834,7 @@ function stepTable(t, run) {
     }
     if (hasRating) {
       const r = s.fields.rating;
-      h += '<td style="white-space:nowrap">' + (s.wav ? '<button class="xs" data-play="' + esc(s.wav) + '" title="נגן את ההקלטה של הצעד">▶ נגן</button> ' : '') +
+      h += '<td style="white-space:nowrap">' + (s.wav ? '<button class="xs" data-play="' + esc(s.wav) + '" title="נגן את ההקלטה של הצעד">' + icon('play') + 'נגן</button> ' : '') +
         '<select data-f="rating"><option value=""></option>' + [1, 2, 3, 4, 5].map((n) => '<option' + (String(r) === String(n) ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></td>';
     }
     if (hasNotes) {
@@ -746,9 +881,9 @@ function renderBoards() {
   const hasRx = !!boardBy('rx'), hasTx = !!boardBy('tx');
   // U5: first run / missing boards: three numbered steps
   $('firstRun').innerHTML = !hasRx ? '<h1 style="margin-bottom:4px">' + 'שלושה צעדים כדי להתחיל' + '</h1><ol class="steps3">' +
-    '<li><span>חבר את ' + bdChip('rx') + ' (<bdi>XIAO ESP32-S3</bdi> הרגיל, מדבקה כחולה) ב-USB. הוא יופיע כאן כלוח.' + (hasRx ? ' <span class="flok">✓</span>' : '') + '</span></li>' +
-    '<li><span>לחץ אצלו <b>צרוב כדונגל</b> וחכה ל-✓.' + (hasRx ? ' <span class="flok">✓</span>' : '') + '</span></li>' +
-    '<li><span>חבר את ' + bdChip('tx') + ' (<bdi>XIAO ESP32-S3 Sense</bdi>, מדבקה אדומה) ולחץ <b>צרוב כמיקרופון</b>.' + (hasTx ? ' <span class="flok">✓</span>' : '') + '</span></li></ol>' : '';
+    '<li><span>חבר את ' + bdChip('rx') + ' (<bdi>XIAO ESP32-S3</bdi> הרגיל, מדבקה כחולה) ב-USB. הוא יופיע כאן כלוח.' + (hasRx ? ' <span class="flok">' + icon('check') + '</span>' : '') + '</span></li>' +
+    '<li><span>לחץ אצלו <b>צרוב כדונגל</b> וחכה לסימן שהצליח.' + (hasRx ? ' <span class="flok">' + icon('check') + '</span>' : '') + '</span></li>' +
+    '<li><span>חבר את ' + bdChip('tx') + ' (<bdi>XIAO ESP32-S3 Sense</bdi>, מדבקה אדומה) ולחץ <b>צרוב כמיקרופון</b>.' + (hasTx ? ' <span class="flok">' + icon('check') + '</span>' : '') + '</span></li></ol>' : '';
   if (!bs.length) { $('cards').innerHTML = '<div class="empty">עוד לא נמצא אף לוח. כבל USB עם נתונים (לא כבל טעינה בלבד).</div>'; return; }
   const editing = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.nick;
   if (editing) return;
@@ -770,8 +905,8 @@ function renderBoards() {
       (known ? '<button data-sw="' + (role === 'tx' ? 'rx' : 'tx') + '" data-port="' + esc(b.port) + '"' + dis + '>החלף תפקיד</button>' : '') + '</div>';
     if (f) {
       const pct = isNum(f.pct) ? f.pct : 0; const log = Array.isArray(f.log) ? f.log.join('\n') : (f.log || '');
-      const res = f.done ? (f.ok ? '<span class="flok">✓ הצריבה הצליחה. הלוח הוא עכשיו ' + bdChip(f.role) + '</span>' : '<span class="flbad">✗ הצריבה נכשלה: ' + bidi(f.err || 'שגיאה לא ידועה') + '</span>') : '<span>צורב…</span><span class="num">' + pct.toFixed(0) + '%</span><div class="prog"><i style="width:' + pct + '%"></i></div>';
-      h += '<div class="row sm" style="margin-top:8px">' + res + '<a data-log="' + esc(b.port) + '">לוג ' + (flashLogOpen[b.port] ? '▾' : '◂') + '</a></div>';
+      const res = f.done ? (f.ok ? '<span class="flok">' + icon('check') + ' הצריבה הצליחה. הלוח הוא עכשיו ' + bdChip(f.role) + '</span>' : '<span class="flbad">' + icon('x') + ' הצריבה נכשלה: ' + bidi(f.err || 'שגיאה לא ידועה') + '</span>') : '<span>צורב…</span><span class="num">' + pct.toFixed(0) + '%</span><div class="prog"><i style="width:' + pct + '%"></i></div>';
+      h += '<div class="row sm" style="margin-top:8px">' + res + '<a data-log="' + esc(b.port) + '">' + (flashLogOpen[b.port] ? 'הסתר לוג' : 'לוג') + '</a></div>';
       if (flashLogOpen[b.port]) h += '<pre class="log">' + esc(log) + '</pre>';
     }
     const lg = b.log || [];
@@ -859,7 +994,7 @@ function renderLiveStats() {
   const items = [['עוצמת קליטה', rs.rssi, 'dBm'], ['אובדן', S.lastLoss, '%'], ['קצב', rs.kbps, 'kbps'], ['ריצוד', rs.jitterMs, 'ms'], ['זמן הלוך-חזור', rs.rttMs, 'ms'],
     ['רמה', isNum(L.rms) ? L.rms : liveSt().levelDb, 'dBFS'], ['שיא', isNum(L.peak) ? L.peak : liveSt().peakDb, 'dBFS'], ['טמפ\' מיקרופון', ts.tempC, '°C'], ['שעון מעבד', ts.cpuMhz, 'MHz'], ['זיכרון פנוי', isNum(ts.heap) ? (ts.heap > 4096 ? ts.heap / 1024 : ts.heap) : undefined, 'KB']];
   $('liveStats').innerHTML = items.map((x) => '<div class="stat"><div class="v">' + fmtNum(x[1]) + ' <span class="xs mu">' + x[2] + '</span></div><div class="k">' + x[0] + '</div></div>').join('');
-  $('btnRec').textContent = (S.state && S.state.live && S.state.live.rec) ? '⏹ עצור הקלטה' : '⏺ הקלט WAV';
+  $('btnRec').innerHTML = (S.state && S.state.live && S.state.live.rec) ? icon('stop') + 'עצור הקלטה' : icon('rec') + 'הקלט WAV';
 }
 function sizeCanvas(c) {
   const dpr = window.devicePixelRatio || 1; const w = c.clientWidth || 300; const h = parseInt(c.getAttribute('height'), 10);
@@ -945,7 +1080,7 @@ $('btnListen').onclick = () => {
   L.listen = !L.listen;
   if (L.listen && !L.ac) { try { L.ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { toast('WebAudio לא זמין'); L.listen = false; } }
   if (L.ac && L.ac.state === 'suspended') L.ac.resume();
-  $('btnListen').textContent = L.listen ? '🔇 הפסק שמיעה' : '🔊 שמע ברמקולים';
+  $('btnListen').innerHTML = L.listen ? icon('volx') + 'הפסק שמיעה' : icon('vol') + 'שמע ברמקולים';
 };
 $('btnRec').onclick = async () => { const on = !(S.state && S.state.live && S.state.live.rec); const r = await safe(api.liveRec(on), 'ההקלטה'); if (r) toast(on ? 'מקליט' : 'ההקלטה נשמרה'); poll(); };
 $('btnSnap').onclick = async () => { const r = await safe(api.snapshot($('snapNotes').value), 'שמירת צילום המצב'); if (r) { $('snapNotes').value = ''; toast('נשמר. אפשר לפתוח אותו בלשונית תוצאות.'); } };
@@ -979,7 +1114,7 @@ function renderResults() {
     const other = ck !== null && !S.cmpSel[r.id] && xKeyOf(r) !== ck;
     const stage = t ? (S.cat.stages.find((x) => String(x.id) === String(t.stage)) || {}).name || t.stage : '—';
     return '<tr><td><input type="checkbox" data-cmp="' + esc(r.id) + '"' + (S.cmpSel[r.id] ? ' checked' : '') + (other ? ' disabled title="ציר X שונה מהריצות שסימנת"' : '') + '></td><td class="num">' + esc(fmtTime(r.time)) + '</td><td><a data-open="' + esc(r.id) + '">' + bidi(t ? t.title : 'צילום מצב (חי)') + '</a></td><td>' + esc(stage) +
-      '</td><td style="white-space:nowrap">' + bdChip('tx') + (r.board ? ' <bdi>' + esc(r.board) + '</bdi>' : '') + '</td><td class="num">' + r.steps.length + '</td><td class="mu">' + bidi(cs) + '</td><td class="num">' + esc(rt.join(' · ') || '—') + '</td><td class="mu" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(r.notes) + '">' + bidi(r.notes || '') + '</td><td class="mu">' + esc(STATUS_NAME[r.status] || r.status) + '</td></tr>';
+      '</td><td style="white-space:nowrap">' + bdChip('tx') + (r.board ? ' <bdi>' + esc(r.board) + '</bdi>' : '') + '</td><td class="num">' + r.steps.length + '</td><td class="mu">' + bidi(cs) + '</td><td class="num">' + esc(rt.join(' · ') || '—') + '</td><td class="mu" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(r.notes) + '">' + bidi(r.notes || '') + '</td><td class="' + (r.status === 'skipped' ? 'st-skip' : r.status === 'failed' || r.status === 'error' ? 'st-bad' : 'st-ok') + '">' + esc(STATUS_NAME[r.status] || r.status) + '</td></tr>';
   }).join('') : '<tr><td colspan="10" class="empty">אין תוצאות.</td></tr>';
   document.querySelectorAll('[data-cmp]').forEach((c) => c.onchange = () => {
     const r = S.runs.find((x) => String(x.id) === c.dataset.cmp); const k = cmpKey();
@@ -1003,7 +1138,7 @@ function openRunModal(r) {
   const cfg = (r.steps[0] && r.steps[0].cfg) || {};
   h += '<div class="chips">' + Object.keys(cfg).filter((k) => CFG_LABEL[k]).map((k) => cfgChipHtml(k, cfg[k])).join('') + '</div>';
   h += '<table class="st"><thead><tr><th>#</th>' + mk.map((m) => '<th>' + esc((METRICS[m] || [m])[0]) + '<span class="u"><bdi>' + esc((METRICS[m] || [])[1] || S.units[m] || '') + '</bdi></span></th>').join('') + '<th></th></tr></thead><tbody>' +
-    r.steps.map((s, i) => '<tr><td class="mu">' + (i + 1) + '</td>' + mk.map((m) => m === 'fr' ? '<td>' + fmtFr(s.metrics.fr) + '</td>' : '<td class="n">' + fmtNum(s.metrics[m], m) + '</td>').join('') + '<td>' + (s.wav ? '<button class="xs" data-mplay="' + esc(s.wav) + '">▶ נגן</button>' : '') + '</td></tr>').join('') + '</tbody></table>';
+    r.steps.map((s, i) => '<tr><td class="mu">' + (i + 1) + '</td>' + mk.map((m) => m === 'fr' ? '<td>' + fmtFr(s.metrics.fr) + '</td>' : '<td class="n">' + fmtNum(s.metrics[m], m) + '</td>').join('') + '<td>' + (s.wav ? '<button class="xs" data-mplay="' + esc(s.wav) + '">' + icon('play') + 'נגן</button>' : '') + '</td></tr>').join('') + '</tbody></table>';
   $('runModalIn').innerHTML = h; $('runModal').classList.add('on');
   const close = () => $('runModal').classList.remove('on');
   $('rmClose').onclick = close; $('runModal').onclick = (e) => { if (e.target === $('runModal')) close(); };
@@ -1071,7 +1206,6 @@ async function poll() {
   if (S.state.units && typeof S.state.units === 'object') S.units = S.state.units;
   const rx = boardBy('rx'); S.lastLoss = lossPct(rx && rx.sta);
   pushHist(); renderTop();
-  if (S.state.settings && S.state.settings.cable && !S.settings) S.settings = { cable: S.state.settings.cable };
   const ar = activeRun();
   const gk = guideKey(ar);
   const key = ar ? JSON.stringify([pick(ar, 'id', 'runId'), pick(ar, 'testId', 'test'), pick(ar, 'step'), ar.guide ? '' : pick(ar, 'phase', 'status'), ar.msg || '', gk]) : '';
@@ -1087,18 +1221,21 @@ async function poll() {
     const stepsChanged = ar && ar.guide && (ar.guide.kind === 'input' || ar.guide.kind === 'next' || ar.guide.kind === 'auto');
     lastRunKey = key; lastBlock = blockKey;
     if (ended || stepsChanged) await loadResults();
-    if (ended && S.sel) { const r = runsFor(S.sel)[0]; if (r) { const tt = S.byId[S.sel]; toast(r.status === 'done' ? 'הבדיקה הסתיימה: ' + (tt ? tt.title : '') : r.status === 'failed' ? 'הבדיקה נכשלה בכל הצעדים' : 'הבדיקה נעצרה', r.status === 'failed'); } }
+    if (ended && S.afterSkip) { const sk = S.afterSkip; S.afterSkip = null; S.sel = nextTestId(sk); toast('הבדיקה סומנה "דולג". עברת לבדיקה הבאה.'); }
+    else if (ended && S.sel) { const r = runsFor(S.sel)[0]; if (r) { const tt = S.byId[S.sel]; toast(r.status === 'done' ? 'הבדיקה הסתיימה: ' + (tt ? tt.title : '') : r.status === 'failed' ? 'הבדיקה נכשלה בכל הצעדים' : 'הבדיקה נעצרה', r.status === 'failed'); } }
     if (S.screen === 'tests') { renderTree(); const ae = document.activeElement; if (!(ae && ae.closest && (ae.closest('table.st') || ae.closest('#runNotes')))) renderDetail(); }
   } else if (S.screen === 'tests') updateCountdown(ar);
   if (S.screen === 'boards') renderBoards();
   if (S.screen === 'live') renderLiveCfg();
-  if (S.screen === 'settings' && st.demo) { const sm = simState(); const k = sm.usb + ',' + sm.supply + ',' + cable(); if (k !== poll.setKey) { poll.setKey = k; renderSettings(); } }
+  if (S.screen === 'settings' && st.demo) { const sm = simState(); const k = sm.usb + ',' + sm.supply; if (k !== poll.setKey) { poll.setKey = k; renderSettings(); } }
 }
 let lastBlock = '';
 async function init() {
+  document.querySelectorAll('#side a').forEach((a) => a.insertAdjacentHTML('afterbegin', icon(a.dataset.s)));
+  $('btnListen').innerHTML = icon('vol') + 'שמע ברמקולים'; $('btnRec').innerHTML = icon('rec') + 'הקלט WAV'; $('csvBtn').insertAdjacentHTML('afterbegin', icon('down'));
   const cat = await safe(api.catalog(), 'קטלוג');
   if (cat) { S.cat = { stages: cat.stages || [], tests: cat.tests || [] }; for (const t of S.cat.tests) S.byId[t.id] = t; }
-  await Promise.all([loadResults(), loadSettings()]);
+  await loadResults();
   S.sel = S.cat.tests.length ? (S.cat.tests.find((t) => !S.done[t.id]) || S.cat.tests[0]).id : null;
   renderTree(); renderDetail();
   await poll(); renderDetail(); // state arrived: drop the "no connection" block

@@ -2,3 +2,5 @@
 results/
 *.bat.tmp
 .claude/
+# results, settings and logs live in results/ (never committed, so git pull never conflicts)
+*.log
