@@ -1069,17 +1069,32 @@ public class XLab {
   }
   // short mode: a card with "short" shows that text instead ("" = hidden); a supply-off card straight followed by a
   // supply-on card is dropped as a pair (nothing happens in between once the wiring cards are hidden)
-  List<Dictionary<string, object>> ShortList(List<Dictionary<string, object>> cards) {
+  // prep list: the supply state the owner was last told (SupplyTold) decides instead - off + on = "on", and a short
+  // supply card that only repeats that state is dropped (after a USB test, which turns the supply off, the next power
+  // test must say "supply on"; consecutive USB tests say "supply off" only once)
+  public volatile string SupplyTold = "";   // "on" / "off" from the last supply card the owner confirmed; "" = unknown
+  List<Dictionary<string, object>> ShortList(List<Dictionary<string, object>> cards) { return ShortList(cards, false); }
+  List<Dictionary<string, object>> ShortList(List<Dictionary<string, object>> cards, bool prep) {
     if (!ShortCards) return cards;
     var o = new List<Dictionary<string, object>>();
     foreach (var c in cards) {
       if (!c.ContainsKey("short") || !CardOn(c)) { o.Add(c); continue; }
       string st = XJson.S(c, "short"); if (st == "") continue;
       var n = new Dictionary<string, object>(c); n["text"] = st;
-      if (o.Count > 0 && XJson.S(n, "supply") == "on" && XJson.S(o[o.Count - 1], "supply") == "off") { o.RemoveAt(o.Count - 1); continue; }
+      if (!prep && o.Count > 0 && XJson.S(n, "supply") == "on" && XJson.S(o[o.Count - 1], "supply") == "off") { o.RemoveAt(o.Count - 1); continue; }
       o.Add(n);
     }
-    return o;
+    if (!prep) return o;
+    var p = new List<Dictionary<string, object>>(); string s = SupplyTold;
+    for (int i = 0; i < o.Count; i++) {
+      var c = o[i]; string sup = CardOn(c) ? XJson.S(c, "supply") : "";
+      if (sup == "") { p.Add(c); continue; }
+      bool shortCard = c.ContainsKey("short");
+      if (shortCard && sup == "off" && i + 1 < o.Count && o[i + 1].ContainsKey("short") && XJson.S(o[i + 1], "supply") == "on") continue;
+      if (shortCard && sup == s) continue;
+      p.Add(c); s = sup;
+    }
+    return p;
   }
   static bool CardOn(Dictionary<string, object> c) { string cb = XJson.S(c, "cable"); return cb == "" || cb == "regular"; }   // v0.3: always a regular USB cable
   static string CfgVal(Dictionary<string, object> cfg, string k, string def) { return cfg != null && cfg.ContainsKey(k) && cfg[k] != null ? XJson.Val(cfg[k]) : def; }
@@ -1119,7 +1134,7 @@ public class XLab {
     double stepS = XJson.D(test, "step_s"); if (double.IsNaN(stepS) || stepS <= 0) stepS = 10; if (stepOverride > 0) stepS = stepOverride;
     double rp = XJson.D(test, "repeat"); int rounds = double.IsNaN(rp) ? 1 : (int)Math.Max(1, Math.Min(20, rp));
     run["step_s"] = stepS; run["repeat"] = rounds; run["notes"] = ""; run["boards"] = BoardsInfo(); run["steps"] = new List<object>();
-    guide = null; curSt = null; cardNo = 0; cardOf = 0; roundNo = 1; roundsN = rounds; curStepIdx = -1;
+    guide = null; curSt = null; linkDropSince = -1; cardNo = 0; cardOf = 0; roundNo = 1; roundsN = rounds; curStepIdx = -1;
     Run = run; RunStep = 0; RunPhase = "start"; RunMsg = "";
     runTh = new Thread(delegate() { RunLoop(run, dir, test); }); runTh.IsBackground = true; runTh.Start();
     return "";
@@ -1218,15 +1233,25 @@ public class XLab {
     while (true) {
       if (stopReq || shutdown) throw new XStop();
       if (nextReq) break;
-      if (kind == "auto" && AutoDone(wait)) break;
+      WatchLinkDrop();
+      bool stale = wait == "mic_link" && linkDropSince >= 0 && NowMs - linkDropSince < 20000;
+      if (kind == "auto" && !stale && AutoDone(wait)) break;
       Thread.Sleep(80);
     }
     nextReq = false;
+    if (wait == "mic_link") linkDropSince = -1;
   }
+  // after the owner turned the supply off, the dongle still reports the mic as connected for a moment: a following
+  // "supply on, wait for the link" card must first see the link drop, else it passes at once and records a dead mic
+  // (p03 / a05 power cycles). Gives up after 20 s (mic still powered by USB).
+  double linkDropSince = -1;
+  void WatchLinkDrop() { if (linkDropSince >= 0 && !MicLinked()) linkDropSince = -1; }
   void CatalogCard(Dictionary<string, object> c, object val) {
     if (!CardOn(c)) return;
     string w = XJson.S(c, "wait"); if (Array.IndexOf(Waits, w) < 0) w = "next";
     Card(w == "next" ? "next" : "auto", XJson.S(c, "text"), w, null, val);
+    string sp = XJson.S(c, "supply"); if (sp == "on" || sp == "off") SupplyTold = sp;
+    if (sp == "off" && MicLinked()) linkDropSince = NowMs;
   }
   // what the owner hears / does while a step records (the old text always said "quiet room")
   static string RecText(string signal, string src) {
@@ -1244,6 +1269,7 @@ public class XLab {
     SetGuide("countdown", text, "countdown", null, val, "");
     while (NowMs < end) {
       if (stopReq || shutdown) throw new XStop();
+      WatchLinkDrop();
       if (samples != null && NowMs >= nextS) { nextS = NowMs + 500; var s = new Dictionary<string, object>(); XBoard rb = RxBoard(); s["rx"] = rb != null ? rb.Sta : null; s["tx"] = TxSta(); samples.Add(s); }
       Thread.Sleep(50);
     }
@@ -1327,7 +1353,7 @@ public class XLab {
       var ms = run["manual_sweep"] as Dictionary<string, object>; string mkey = null; var mvals = new List<object>();
       if (ms != null && ms.ContainsKey("values") && ms["values"] is object[] && Array.IndexOf(ManualKeys, XJson.S(ms, "field")) >= 0) { mkey = XJson.S(ms, "field"); mvals.AddRange((object[])ms["values"]); }
       if (mvals.Count == 0) { mkey = null; mvals.Add(null); }
-      var prep = ShortList(Cards(test, "prep")); var each = ShortList(Cards(test, "each")); var finish = ShortList(Cards(test, "finish"));
+      var prep = ShortList(Cards(test, "prep"), true); var each = ShortList(Cards(test, "each")); var finish = ShortList(Cards(test, "finish"));
       var manual = new List<string>(); object mo;
       if (test.TryGetValue("manual", out mo) && mo is object[]) foreach (object o in (object[])mo) { string f = Convert.ToString(o, IC); if (Array.IndexOf(ManualKeys, f) >= 0) manual.Add(f); }
       bool record = !(test.ContainsKey("record") && test["record"] is bool && !(bool)test["record"]);
@@ -1347,6 +1373,16 @@ public class XLab {
         RunPhase = "config"; phaseEndsMs = NowMs + ConfirmMs;
         SetGuide("countdown", "\u05e9\u05d5\u05dc\u05d7 \u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05dc{mic} \u05d5\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8", "countdown", null, null, "");
         string e0 = SendConfig(c0, true); if (e0 != "") Note(e0);
+      }
+      // power test with the mic still on USB (the normal state: every power test ends with "plug back"): send and
+      // save the first step's config now, so step 1 does not ask to plug the USB back in right after prep unplugged it.
+      // A step whose config is the one the mic already runs (and saved) skips the plug / config / unplug cycle.
+      string lastCfg = null;
+      if (mode == "power" && MicOnUsb() && CfgVal(pars, "sleep", "none") == "none" && !(skey == "sleep")) {   // a sleep config would put the mic to sleep during prep
+        var c0 = Defaults(); foreach (var kv in pars) c0[kv.Key] = kv.Value; if (skey != null) c0[skey] = values[0];
+        RunPhase = "config"; phaseEndsMs = NowMs + ConfirmMs;
+        SetGuide("countdown", "\u05e9\u05d5\u05dc\u05d7 \u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05dc{mic} \u05d5\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8", "countdown", null, null, "");
+        string e0 = SendConfig(c0, true); if (e0 == "") lastCfg = XJson.Ser(c0); else Note(e0);
       }
       foreach (var c in prep) CatalogCard(c, null);
       for (int rd = 1; rd <= rounds; rd++) {
@@ -1377,14 +1413,17 @@ public class XLab {
           lock (run) { st["n"] = steps.Count + 1; steps.Add(st); curStepIdx = steps.Count - 1; curSt = st; }
 
           // config, confirmed; error card -> retry / skip / stop
-          string err;
-          while (true) {
-            err = ConfigPhase(cfg, mode, val);
-            if (err == "") break;
-            if (!ErrorCard(err, val)) break;
+          string err = "", cfgKey = XJson.Ser(cfg);
+          if (!(mode == "power" && cfgKey == lastCfg && CfgVal(cfg, "sleep", "none") == "none")) {
+            while (true) {
+              err = ConfigPhase(cfg, mode, val);
+              if (err == "") break;
+              if (!ErrorCard(err, val)) break;
+            }
+            if (err != "") { lock (run) st["err"] = err; SaveRun(run); continue; }
+            if (mode == "power") lastCfg = cfgKey;
           }
-          if (err != "") { lock (run) st["err"] = err; SaveRun(run); continue; }
-          if (mode == "power") Card("auto", "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4-USB \u05de{mic}", "mic_usb_off", null, val);
+          if (mode == "power" && MicOnUsb()) Card("auto", "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4-USB \u05de{mic}", "mic_usb_off", null, val);
 
           RunPhase = "settle"; Countdown(settleMs, "\u05de\u05de\u05ea\u05d9\u05df \u05e9\u05d4\u05de\u05d3\u05d9\u05d3\u05d4 \u05ea\u05ea\u05d9\u05d9\u05e6\u05d1", val, null);
 
