@@ -909,11 +909,15 @@ public class XLab {
 
   // ---- settings (results/settings.json) ----
   string SettingsFile { get { return Path.Combine(ResultsDir, "settings.json"); } }
+  // short: hide the standing wiring cards (the wiring stays connected between tests); only supply on / off and USB
+  // plug / unplug are shown. Default on. An old settings.json (cable: cut) is read and the cable key ignored.
+  public volatile bool ShortCards = true;
   void LoadSettings() {
-    // v0.3: no settings left (the cut-cable switch is gone). An old settings.json (cable: cut) is read and ignored.
+    try { if (File.Exists(SettingsFile)) { var d = XJson.Obj(File.ReadAllText(SettingsFile, Encoding.UTF8)); object v; if (d != null && d.TryGetValue("short", out v) && v is bool) ShortCards = (bool)v; } } catch { }
   }
-  public Dictionary<string, object> Settings() { return new Dictionary<string, object>(); }
+  public Dictionary<string, object> Settings() { var d = new Dictionary<string, object>(); d["short"] = ShortCards; return d; }
   public string SetSettings(Dictionary<string, object> b) {
+    object v; if (b != null && b.TryGetValue("short", out v) && v is bool) ShortCards = (bool)v;
     try { lock (fileLock) File.WriteAllText(SettingsFile, XJson.Ser(Settings()), new UTF8Encoding(false)); } catch (Exception e) { return "\u05e9\u05de\u05d9\u05e8\u05ea \u05d4\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05e0\u05db\u05e9\u05dc\u05d4: " + e.Message; }
     return "";
   }
@@ -1062,6 +1066,20 @@ public class XLab {
     var l = new List<Dictionary<string, object>>(); object v;
     if (test != null && test.TryGetValue(key, out v) && v is object[]) foreach (object o in (object[])v) { var c = o as Dictionary<string, object>; if (c != null) l.Add(c); }
     return l;
+  }
+  // short mode: a card with "short" shows that text instead ("" = hidden); a supply-off card straight followed by a
+  // supply-on card is dropped as a pair (nothing happens in between once the wiring cards are hidden)
+  List<Dictionary<string, object>> ShortList(List<Dictionary<string, object>> cards) {
+    if (!ShortCards) return cards;
+    var o = new List<Dictionary<string, object>>();
+    foreach (var c in cards) {
+      if (!c.ContainsKey("short") || !CardOn(c)) { o.Add(c); continue; }
+      string st = XJson.S(c, "short"); if (st == "") continue;
+      var n = new Dictionary<string, object>(c); n["text"] = st;
+      if (o.Count > 0 && XJson.S(n, "supply") == "on" && XJson.S(o[o.Count - 1], "supply") == "off") { o.RemoveAt(o.Count - 1); continue; }
+      o.Add(n);
+    }
+    return o;
   }
   static bool CardOn(Dictionary<string, object> c) { string cb = XJson.S(c, "cable"); return cb == "" || cb == "regular"; }   // v0.3: always a regular USB cable
   static string CfgVal(Dictionary<string, object> cfg, string k, string def) { return cfg != null && cfg.ContainsKey(k) && cfg[k] != null ? XJson.Val(cfg[k]) : def; }
@@ -1309,7 +1327,7 @@ public class XLab {
       var ms = run["manual_sweep"] as Dictionary<string, object>; string mkey = null; var mvals = new List<object>();
       if (ms != null && ms.ContainsKey("values") && ms["values"] is object[] && Array.IndexOf(ManualKeys, XJson.S(ms, "field")) >= 0) { mkey = XJson.S(ms, "field"); mvals.AddRange((object[])ms["values"]); }
       if (mvals.Count == 0) { mkey = null; mvals.Add(null); }
-      var prep = Cards(test, "prep"); var each = Cards(test, "each"); var finish = Cards(test, "finish");
+      var prep = ShortList(Cards(test, "prep")); var each = ShortList(Cards(test, "each")); var finish = ShortList(Cards(test, "finish"));
       var manual = new List<string>(); object mo;
       if (test.TryGetValue("manual", out mo) && mo is object[]) foreach (object o in (object[])mo) { string f = Convert.ToString(o, IC); if (Array.IndexOf(ManualKeys, f) >= 0) manual.Add(f); }
       bool record = !(test.ContainsKey("record") && test["record"] is bool && !(bool)test["record"]);

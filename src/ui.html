@@ -493,6 +493,8 @@ function renderSettings() {
   const st = S.state || {};
   let h = '<h1 style="margin-bottom:8px">הגדרות</h1>';
   h += '<div class="opt">' + icon('plug') + '<div><b>כבל USB רגיל ל' + bdChip('tx') + '</b><div class="sm mu">לפני מדידת זרם האפליקציה תגיד לנתק את ה-USB, ואחרי המדידה לחבר בחזרה. היא מזהה לבד שעשית את זה.</div></div></div>';
+  const shortOn = !(st.settings && st.settings.short === false);
+  h += '<div class="opt"><label class="row" style="gap:12px;align-items:flex-start"><input type="checkbox" id="setShort"' + (shortOn ? ' checked' : '') + ' style="margin-top:4px"><div><b>הוראות קצרות</b><div class="sm mu">החיווט נשאר מחובר בין הבדיקות, אז מוצגות רק ההוראות שמשתנות: להדליק או לכבות את הספק, ולחבר או לנתק את ה-USB, וגם הוראות מיוחדות של בדיקה מסוימת. כבה כדי לראות שוב את כל הוראות החיבור.</div></div></label></div>';
   h += '<div class="opt"><div><b>תיקיית התוצאות</b><div class="sm mu"><bdi class="ltr">' + esc(st.resultsDir || '') + '</bdi></div></div></div>';
   if (st.demo) {
     const sm = simState();
@@ -501,6 +503,7 @@ function renderSettings() {
       '<button data-sim="supply" class="' + (sm.supply ? 'on' : '') + '" style="font-size:13px;padding:4px 12px">ספק: ' + (sm.supply ? 'דולק' : 'כבוי') + '</button></div>';
   }
   $('setPad').innerHTML = h;
+  const ss = $('setShort'); if (ss) ss.onchange = async () => { const r = await safe(api.setSettings({ short: ss.checked }), 'שמירת ההגדרה'); if (r) { S.state.settings = Object.assign({}, S.state.settings, { short: ss.checked }); toast(ss.checked ? 'הוראות קצרות: פועל. ההגדרה תחול מהבדיקה הבאה.' : 'הוראות קצרות: כבוי. ההגדרה תחול מהבדיקה הבאה.'); } else ss.checked = !ss.checked; };
   wireSim($('setPad'));
 }
 
