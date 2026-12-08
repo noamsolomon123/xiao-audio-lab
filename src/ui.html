@@ -308,6 +308,8 @@ const MANUAL = {
   mA_avg: ['זרם ממוצע', 'mA'], mA_peak: ['זרם שיא', 'mA'], uA_sleep: ['זרם שינה', 'µA'], V: ['מתח על הפדים', 'V'], V_sag: ['מתח מינימלי', 'V'],
   distance_m: ['מרחק', 'מ\''], obstacle: ['מכשול', 'טקסט'], rating: ['ציון שמיעה', '1-5'], notes: ['הערות', 'טקסט']
 };
+// fields the owner may leave empty: the bench voltage is always the same, notes only when there is something to say
+const OPTIONAL_F = { V: 1, V_sag: 1, notes: 1, obstacle: 1 };
 const CFG_LABEL = { link: 'קישור', rate: 'קצב דגימה', codec: 'קידוד', frame_ms: 'אורך מסגרת', txpwr: 'הספק שידור', cpu: 'שעון מעבד', gain: 'הגבר',
   wifi_ps: 'חיסכון חשמל WiFi', ch: 'ערוץ', ble_phy: 'קצב BLE', stream: 'שידור אודיו', src: 'מקור אודיו', radio: 'רדיו', sleep: 'שינה', led: 'נורית' };
 const VAL_NAME = {
@@ -764,8 +766,8 @@ function guideHtml(t, ar) {
       if (mv.length || ls.wav) h += '<div class="row sm" style="gap:14px;margin:6px 0 10px;flex-wrap:wrap">' + (ls.wav ? '<button id="gPlay" data-wav="' + esc(ls.wav) + '" style="padding:6px 14px">' + icon('play') + 'נגן את ההקלטה</button>' : '') + mv.map((x) => '<span class="mu">' + x + '</span>').join('') + '</div>';
     }
     h += '<div class="gform">' + (g.fields || []).map((f) => { const m = MANUAL[f] || [f, '']; const txt = m[1] === 'טקסט';
-      return '<label><span>' + esc(m[0]) + (txt ? '' : ' <span class="un">(<bdi>' + esc(m[1]) + '</bdi>)</span>') + '</span><input data-gf="' + esc(f) + '"' + (ls && ls.fields[f] !== undefined && ls.fields[f] !== null && ls.fields[f] !== '' ? ' value="' + esc(ls.fields[f]) + '"' : '') + (txt ? ' style="direction:rtl;text-align:right"' : ' inputmode="decimal"') + '></label>'; }).join('') + '</div>';
-    h += '<div class="gact"><button class="pri gbig" id="gSave">שמור והמשך</button><span class="mu sm" id="gFormErr"></span></div>';
+      return '<label><span>' + esc(m[0]) + (txt ? '' : ' <span class="un">(<bdi>' + esc(m[1]) + '</bdi>)</span>') + (OPTIONAL_F[f] ? ' <span class="un">· לא חובה</span>' : '') + '</span><input data-gf="' + esc(f) + '"' + (ls && ls.fields[f] !== undefined && ls.fields[f] !== null && ls.fields[f] !== '' ? ' value="' + esc(ls.fields[f]) + '"' : '') + (txt ? ' style="direction:rtl;text-align:right"' : ' inputmode="decimal"') + '></label>'; }).join('') + '</div>';
+    h += '<div class="gact"><button class="pri gbig" id="gSave">המשך</button><span class="mu sm" id="gFormErr">כל שדה נשמר ברגע שממלאים אותו.</span></div>';
   } else if (g.kind === 'error') {
     h += '<div class="gact"><button class="pri gbig" id="gRetry">נסה שוב</button><button class="gsec2" id="gSkip">דלג על הצעד</button></div>';
   } else h += '<div class="gwait"><span class="spin"></span>ממתין…</div>';
@@ -785,15 +787,25 @@ function wireGuide(t, ar, running) {
     const inputs = [...document.querySelectorAll('[data-gf]')];
     if (inputs[0]) inputs[0].focus();
     inputs.forEach((i, k) => i.onkeydown = (e) => { if (e.key === 'Enter') { if (inputs[k + 1]) inputs[k + 1].focus(); else gs.click(); } });
+    // every field is saved the moment it is filled (change = blur / Enter), not only on "continue"
+    const gRun = S.runs.find((r) => String(r.id) === String(pick(ar, 'id', 'runId')));
+    const gStep = gRun && gRun.steps.length ? gRun.steps[gRun.steps.length - 1] : null;
+    if (gRun && gStep) inputs.forEach((i) => i.addEventListener('change', async () => {
+      const f = i.dataset.gf; let v = i.value.trim().replace(',', '.'); const txt = (MANUAL[f] || [])[1] === 'טקסט';
+      if (v !== '' && !txt) { if (!isFinite(Number(v))) return; v = Number(v); if (f === 'rating' && !(v >= 1 && v <= 5)) return; }
+      const ok = await safe(api.step(gRun.id, Number(gStep.i), { [f]: v }), 'שמירה');
+      if (ok) { gStep.fields[f] = v; i.style.borderColor = 'var(--ok)'; setTimeout(() => i.style.borderColor = '', 800); }
+    }));
     gs.onclick = async () => {
       const f = {}; let bad = '';
       for (const i of inputs) { let v = i.value.trim().replace(',', '.'); const txt = (MANUAL[i.dataset.gf] || [])[1] === 'טקסט';
+        if (v === '' && OPTIONAL_F[i.dataset.gf]) continue;
         if (v === '') { bad = 'מלא את ' + (MANUAL[i.dataset.gf] || [i.dataset.gf])[0]; i.focus(); break; }
         if (!txt) { if (!isFinite(Number(v))) { bad = (MANUAL[i.dataset.gf] || [i.dataset.gf])[0] + ': צריך מספר'; i.focus(); break; } v = Number(v); }
         if (i.dataset.gf === 'rating' && !(v >= 1 && v <= 5)) { bad = 'ציון שמיעה: מספר מ-1 עד 5'; i.focus(); break; }
         f[i.dataset.gf] = v; }
       if (bad) { $('gFormErr').textContent = bad; $('gFormErr').className = 'reason'; return; }
-      gs.disabled = true; const r = await safe(api.next(f), 'השמירה'); if (!r) gs.disabled = false; else toast('נשמר'); poll();
+      gs.disabled = true; const r = await safe(api.next(Object.keys(f).length ? f : null), 'השמירה'); if (!r) gs.disabled = false; else toast('נשמר'); poll();
     };
   }
 }
@@ -1222,7 +1234,14 @@ async function poll() {
     lastRunKey = key; lastBlock = blockKey;
     if (ended || stepsChanged) await loadResults();
     if (ended && S.afterSkip) { const sk = S.afterSkip; S.afterSkip = null; S.sel = nextTestId(sk); toast('הבדיקה סומנה "דולג". עברת לבדיקה הבאה.'); }
-    else if (ended && S.sel) { const r = runsFor(S.sel)[0]; if (r) { const tt = S.byId[S.sel]; toast(r.status === 'done' ? 'הבדיקה הסתיימה: ' + (tt ? tt.title : '') : r.status === 'failed' ? 'הבדיקה נכשלה בכל הצעדים' : 'הבדיקה נעצרה', r.status === 'failed'); } }
+    else if (ended && S.sel) {
+      const r = runsFor(S.sel)[0];
+      if (r && r.status === 'done') {
+        // finished: mark it done and move on; its results stay one click away in the list
+        const doneId = S.sel; if (!S.done[doneId] && await safe(api.done(doneId, true), 'סימון')) S.done[doneId] = true;
+        S.sel = nextTestId(doneId); toast('הבדיקה הסתיימה ונשמרה. עברת לבדיקה הבאה. התוצאות נמצאות בבדיקה הקודמת ברשימה.');
+      } else if (r) toast(r.status === 'failed' ? 'הבדיקה נכשלה בכל הצעדים' : 'הבדיקה נעצרה', r.status === 'failed');
+    }
     if (S.screen === 'tests') { renderTree(); const ae = document.activeElement; if (!(ae && ae.closest && (ae.closest('table.st') || ae.closest('#runNotes')))) renderDetail(); }
   } else if (S.screen === 'tests') updateCountdown(ar);
   if (S.screen === 'boards') renderBoards();
