@@ -1447,7 +1447,9 @@ public class XLab {
         } catch (Exception) { }   // a second skip / stop cuts the restore short
         lock (run) run["state"] = "skipped";
       } else
-      lock (run) { run["state"] = "stopped"; var s = curSt; if (s != null && XJson.S(s, "err") == "") s["err"] = "\u05e0\u05e2\u05e6\u05e8"; }
+      // stopped: only a step that measured nothing is marked; a finished step (stop pressed on the next step's
+      // cards, e.g. "no link at this distance") keeps its data clean
+      lock (run) { run["state"] = "stopped"; var s = curSt; if (s != null && s["metrics"] == null && XJson.S(s, "err") == "") s["err"] = "\u05e0\u05e2\u05e6\u05e8"; }
     } catch (Exception e) { lock (run) { run["state"] = "error"; run["err"] = e.Message; } RunMsg = e.Message; HostLog("run: " + e); }
     finally {
       if (Demo && World != null) World.PcSignal = "none";
