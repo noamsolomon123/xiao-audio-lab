@@ -1294,15 +1294,28 @@ public class XLab {
   // ---- config: send (H1 order), then confirm on the mic's own status (H2) ----
   string ConfigPhase(Dictionary<string, object> cfg, string mode, object val) {
     RunPhase = "config";
-    if ((mode == "power" || mode == "usb") && !MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d0\u05ea \u05d4-USB \u05dc{mic}", "mic_usb_on", null, val);
+    // power test, mic on the supply and linked, radio stays on the same link: the step's config goes over the radio
+    // (dongle relay) and is saved there - no USB plug / unplug per step (c02 c05 c06 c07 swept codec / rate / frame /
+    // MHz with a plug cycle every step). Falls back to the USB card if the mic does not confirm.
+    string lk = CurrentLink();
+    bool relay = mode == "power" && !MicOnUsb() && MicLinked() && RxBoard() != null && lk != "" && lk != "usb"
+      && CfgVal(cfg, "link", lk) == lk && CfgVal(cfg, "radio", "1") != "0" && CfgVal(cfg, "sleep", "none") == "none";
+    if (!relay && (mode == "power" || mode == "usb") && !MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d0\u05ea \u05d4-USB \u05dc{mic}", "mic_usb_on", null, val);
     else if (mode == "radio" && !MicOnUsb() && !MicLinked()) Card("auto", "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea {mic} \u05d5\u05d7\u05db\u05d4 \u05e9\u05d9\u05ea\u05d7\u05d1\u05e8 \u05dc{dongle}", "mic_link", null, val);
     RunPhase = "config"; phaseEndsMs = NowMs + ConfirmMs;
     SetGuide("countdown", "\u05e9\u05d5\u05dc\u05d7 \u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05dc{mic} \u05d5\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8", "countdown", null, val, "");
     string e = SendConfig(cfg, mode == "power");
+    if (relay && e != "") {
+      relay = false;
+      Card("auto", "\u05d7\u05d1\u05e8 \u05d0\u05ea \u05d4-USB \u05dc{mic}", "mic_usb_on", null, val);
+      RunPhase = "config"; phaseEndsMs = NowMs + ConfirmMs;
+      SetGuide("countdown", "\u05e9\u05d5\u05dc\u05d7 \u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05dc{mic} \u05d5\u05de\u05d7\u05db\u05d4 \u05dc\u05d0\u05d9\u05e9\u05d5\u05e8", "countdown", null, val, "");
+      e = SendConfig(cfg, true);
+    }
     // radio test: once the mic confirmed the step's config, save it there too. Else the mic boots (after a supply
     // cycle) into the first step's saved link / channel while the dongle stays on the last one, and they never meet
     // again (r05 channel sweep -> r06 stuck on "waiting for the link"). Not radio 0 / sleep (must not boot into those).
-    if (e == "" && mode == "radio" && CfgVal(cfg, "radio", "1") != "0" && CfgVal(cfg, "sleep", "none") == "none") {
+    if (e == "" && (mode == "radio" || relay) && CfgVal(cfg, "radio", "1") != "0" && CfgVal(cfg, "sleep", "none") == "none") {
       XBoard t = TxBoard(), r = RxBoard();
       if (t != null) t.Send("save"); else if (r != null) r.Send("tx save");
     }
