@@ -571,7 +571,7 @@ function renderTree() {
   el.innerHTML = h;
   el.querySelectorAll('[data-skip]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); skipTest(b.dataset.skip); });
   el.querySelectorAll('.h').forEach((x) => x.onclick = () => { const id = x.dataset.st; const ts = S.cat.tests.filter((t) => String(t.stage) === id); const cur = S.open[id] !== undefined ? S.open[id] : ts.some((t) => t.id === S.sel); S.open[id] = !cur; renderTree(); });
-  el.querySelectorAll('.ti').forEach((x) => x.onclick = () => { S.sel = x.dataset.t; renderTree(); renderDetail(); });
+  el.querySelectorAll('.ti').forEach((x) => x.onclick = () => { S.sel = x.dataset.t; if (S.ended && S.ended.testId !== S.sel) S.ended = null; renderTree(); renderDetail(); });
 }
 function runsFor(testId) { return S.runs.filter((r) => r.testId === testId); }
 function stepColKey(t, run) { return (t.sweep && t.sweep.key) || (run && run.sweepKey) || null; }
@@ -602,7 +602,8 @@ function renderDetail() {
   let run = null;
   if (running) run = runs.find((r) => String(r.id) === String(pick(ar, 'id', 'runId'))) || null;
   else { const want = S.selRun[t.id]; run = runs.find((r) => r.id === want) || runs[0] || null; }
-  let h = '<div class="gcard" id="gcard">' + (running ? guideHtml(t, ar) : beforeHtml(t)) + '</div>';
+  const endedHere = !running && !ar && S.ended && S.ended.testId === t.id ? S.ended : null;
+  let h = '<div class="gcard" id="gcard">' + (running ? guideHtml(t, ar) : endedHere ? endHtml(t, endedHere) : beforeHtml(t)) + '</div>';
   // below the card: past runs + collapsed results + done mark
   h += '<div class="below row sm">';
   if (!running && runs.length) h += '<span class="mu">ריצה:</span><select id="runSel">' + runs.map((r) => '<option value="' + esc(r.id) + '"' + (run && r.id === run.id ? ' selected' : '') + '>' + esc(fmtTime(r.time)) + (r.board ? ' · ' + esc(r.board) : '') + ' · ' + r.steps.length + ' צעדים' + (r.status && r.status !== 'done' ? ' · ' + esc(STATUS_NAME[r.status] || r.status) : '') + '</option>').join('') + '</select>';
@@ -615,6 +616,7 @@ function renderDetail() {
   }
   el.innerHTML = h;
   wireGuide(t, ar, running);
+  if (endedHere) wireEnd(t, endedHere);
   const rs = $('runSel'); if (rs) rs.onchange = () => { S.selRun[t.id] = rs.value; renderDetail(); };
   const rd = $('resDet'); if (rd) rd.ontoggle = () => { S.resOpen[t.id] = rd.open; };
   $('cDone').onchange = async (e) => { const v = e.target.checked; const r = await safe(api.done(t.id, v), 'סימון'); if (r) { S.done[t.id] = v; renderTree(); } else e.target.checked = !v; };
@@ -734,6 +736,30 @@ function beforeHtml(t) {
     '<span class="sp"></span><button class="gsec2" id="bSkipT">' + icon('skip') + 'דלג על הבדיקה</button></div>';
   const w = wiringOf(t); if (w) h += '<div style="margin-top:32px">' + wireHtml(w) + '</div>';
   return h;
+}
+// after a run that did not finish normally (stopped / failed / error): what happened + the two sensible next moves
+function endHtml(t, e) {
+  let h = gtopHtml(t) + '<div class="ghead"><h1>' + bidi(t.title) + '</h1></div>';
+  const n = (x) => '<bdi class="num">' + x + '</bdi>';
+  let msg, keep = false;
+  if (e.status === 'stopped' && e.ok > 0) { msg = 'עצרת את הבדיקה אחרי ' + n(e.ok) + (e.ok === 1 ? ' צעד שנמדד' : ' צעדים שנמדדו') + '. מה שנמדד נשמר.'; keep = true; }
+  else if (e.status === 'stopped') msg = 'עצרת את הבדיקה לפני שנמדד צעד. לא נשמר כלום.';
+  else if (e.status === 'failed') msg = 'אף צעד לא נמדד' + (e.err ? ': ' + gtext(e.err) : '') + '.';
+  else msg = 'הבדיקה נעצרה בגלל שגיאה' + (e.err ? ': ' + gtext(e.err) : '') + '.';
+  h += '<div class="gtext sm">' + msg + '</div>';
+  h += '<div class="gact">' + (keep ? '<button class="pri gbig" id="eDone">' + icon('check') + 'סמן כבוצע ועבור לבדיקה הבאה</button><button class="gsec2" id="eAgain">' + icon('play') + 'הרץ שוב</button>'
+    : '<button class="pri gbig" id="eAgain">' + icon('play') + 'הרץ שוב</button><button class="gsec2" id="eNext">' + icon('skip') + 'לבדיקה הבאה</button>') + '</div>';
+  h += '<div class="mu sm" style="margin-top:12px">התוצאות של הריצה נמצאות למטה, תחת "תוצאות הבדיקה".</div>';
+  return h;
+}
+function wireEnd(t, e) {
+  const go = (id) => { S.ended = null; S.sel = id; renderTree(); renderDetail(); };
+  const d = $('eDone'); if (d) d.onclick = async () => { if (await safe(api.done(t.id, true), 'סימון')) S.done[t.id] = true; go(nextTestId(t.id)); toast('סומן כבוצע. עברת לבדיקה הבאה.'); };
+  const x = $('eNext'); if (x) x.onclick = () => go(nextTestId(t.id));
+  const a = $('eAgain'); if (a) a.onclick = async () => {
+    const why = runBlock(t); if (why) { go(t.id); return; }   // the start screen shows why it cannot start
+    a.disabled = true; const r = await safe(api.run(t.id), 'ההרצה'); if (r) S.ended = null; else a.disabled = false; poll();
+  };
 }
 function guideHtml(t, ar) {
   const g = ar.guide || {};
@@ -1219,7 +1245,15 @@ function drawCompare() {
 
 /* ===== polling ===== */
 let lastRunKey = '';
+// one poll at a time (buttons call poll() on top of the 1 s timer): a stale "running" answer processed after the
+// "ended" one used to replay the end handling against the wrong test
 async function poll() {
+  if (poll.busy) { poll.again = true; return; }
+  poll.busy = true;
+  try { await pollOnce(); } finally { poll.busy = false; }
+  if (poll.again) { poll.again = false; poll(); }
+}
+async function pollOnce() {
   let st;
   try { st = await api.state(); } catch (e) { $('stTx').innerHTML = '<span class="dot"></span><span>אין חיבור לתוכנה (127.0.0.1)</span>'; return; }
   S.state = st || {};
@@ -1228,11 +1262,15 @@ async function poll() {
   const rx = boardBy('rx'); S.lastLoss = lossPct(rx && rx.sta);
   pushHist(); renderTop();
   const ar = activeRun();
+  // the run that just ended (by its own id, not by whatever test is selected in the list)
+  const endedRun = !ar && S.track ? S.track : null;
+  S.track = ar ? { runId: pick(ar, 'id', 'runId'), testId: pick(ar, 'testId', 'test') } : null;
+  if (ar && S.ended) S.ended = null;
   const gk = guideKey(ar);
   const key = ar ? JSON.stringify([pick(ar, 'id', 'runId'), pick(ar, 'testId', 'test'), pick(ar, 'step'), ar.guide ? '' : pick(ar, 'phase', 'status'), ar.msg || '', gk]) : '';
   const blockKey = S.sel && S.byId[S.sel] && !ar ? runBlock(S.byId[S.sel]) : '';
-  if (key !== lastRunKey || blockKey !== lastBlock || (ar && ar.guide && ar.guide.met && !G.metShown)) {
-    const ended = lastRunKey && !ar;
+  if (endedRun || key !== lastRunKey || blockKey !== lastBlock || (ar && ar.guide && ar.guide.met && !G.metShown)) {
+    const ended = !!endedRun;
     // auto wait just happened (card moved on from kind auto): show a short ✓ first
     if (G.prev && G.prev.kind === 'auto' && G.prev.runId === pick(ar || {}, 'id', 'runId') && gk && gk !== G.key && !G.prev.met) {
       G.okUntil = Date.now() + 900; G.okText = WAIT_DONE[G.prev.wait] || 'בוצע'; G.okPrevText = G.prev.text;
@@ -1243,13 +1281,19 @@ async function poll() {
     lastRunKey = key; lastBlock = blockKey;
     if (ended || stepsChanged) await loadResults();
     if (ended && S.afterSkip) { const sk = S.afterSkip; S.afterSkip = null; S.sel = nextTestId(sk); toast('הבדיקה סומנה "דולג". עברת לבדיקה הבאה.'); }
-    else if (ended && S.sel) {
-      const r = runsFor(S.sel)[0];
+    else if (ended) {
+      const doneId = endedRun.testId;
+      const r = S.runs.find((x) => String(x.id) === String(endedRun.runId)) || runsFor(doneId)[0];
       if (r && r.status === 'done') {
         // finished: mark it done and move on; its results stay one click away in the list
-        const doneId = S.sel; if (!S.done[doneId] && await safe(api.done(doneId, true), 'סימון')) S.done[doneId] = true;
-        S.sel = nextTestId(doneId); toast('הבדיקה הסתיימה ונשמרה. עברת לבדיקה הבאה. התוצאות נמצאות בבדיקה הקודמת ברשימה.');
-      } else if (r) toast(r.status === 'failed' ? 'הבדיקה נכשלה בכל הצעדים' : 'הבדיקה נעצרה', r.status === 'failed');
+        if (!S.done[doneId] && await safe(api.done(doneId, true), 'סימון')) S.done[doneId] = true;
+        if (S.sel === doneId) { S.sel = nextTestId(doneId); toast('הבדיקה הסתיימה ונשמרה. עברת לבדיקה הבאה. התוצאות נמצאות בבדיקה הקודמת ברשימה.'); }
+        else toast('הבדיקה הסתיימה ונשמרה.');
+      } else if (r) {
+        // stopped / failed / error: never drop back to the bare start screen; say what happened and what next
+        S.ended = { testId: doneId, runId: r.id, status: r.status, ok: r.steps.filter((s) => !s.err).length, total: r.steps.length, err: (r.raw && r.raw.err) || ((r.steps.find((s) => s.err && s.err !== 'נעצר') || {}).err) || '' };
+        S.sel = doneId;
+      }
     }
     if (S.screen === 'tests') { renderTree(); const ae = document.activeElement; if (!(ae && ae.closest && (ae.closest('table.st') || ae.closest('#runNotes')))) renderDetail(); }
   } else if (S.screen === 'tests') updateCountdown(ar);
