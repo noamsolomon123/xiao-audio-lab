@@ -379,7 +379,8 @@ function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.classNam
 async function safe(p, what) { try { return await p; } catch (e) { toast((what ? 'שגיאה (' + what + '): ' : '') + e.message, true); return null; } }
 // card text: {mic}/{dongle} -> coloured chips, {value} -> the step value; Latin/number runs isolated (bidi)
 function gtext(s, value) {
-  return String(s == null ? '' : s).split(/(\{mic\}|\{dongle\}|\{value\})/).map((p) =>
+  // the chips are Hebrew words: a prefix letter joins them without a hyphen ("מ-{mic}" -> "מ{mic}")
+  return String(s == null ? '' : s).replace(/(^|[\s(])([בהוכלמש]{1,3})-(?=\{(?:mic|dongle)\})/g, '$1$2').split(/(\{mic\}|\{dongle\}|\{value\})/).map((p) =>
     p === '{mic}' ? bdChip('tx') : p === '{dongle}' ? bdChip('rx') : p === '{value}' ? '<bdi class="num">' + esc(value == null ? '' : value) + '</bdi>' : bidi(p)).join('');
 }
 // in-page dialog (no alert/confirm/prompt)
