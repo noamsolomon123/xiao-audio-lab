@@ -34,4 +34,3 @@ Guide (Hebrew, with "how to connect" per diagram): [docs/guide.html](docs/guide.
 - Tests: `tests/test-analysis.ps1`, `tests/test-demo.ps1` (headless demo end-to-end), `tests/validate-catalog.ps1` (catalog schema, wiring, no cut-cable leftovers).
 - PDF guide: `chrome --headless=new --no-pdf-header-footer --print-to-pdf=docs\XIAO-AUDIO-LAB-guide.pdf file:///<repo>/docs/guide.html`.
 - Spec: `docs/superpowers/specs/2026-12-06-xiao-audio-lab-design.md` + v0.2 `docs/superpowers/specs/2026-12-07-guided-mode-design.md`.
-- UI mock without the C# host: `node tests/fixtures/mock-host.mjs [port]`.
