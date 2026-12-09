@@ -2573,7 +2573,7 @@ public class XLab {
       int eachOnce = 0; if (ShortCards) foreach (var c in each) if (CardOn(c) && Flag(c, "once")) eachOnce++;
       // power steps go over the radio when the link stays and the radio is on (see ConfigPhase): one unplug, one plug back
       bool relayable = plugs && skey != "link" && skey != "radio" && skey != "sleep" && CfgVal(pars, "radio", "1") != "0" && CfgVal(pars, "sleep", "none") == "none" && CfgVal(pars, "link", "espnow") != "usb";
-      cardOf = on + rounds * (total * (eachOn + (manual.Count > 0 ? 1 : 0) + (plugs && !relayable ? 2 : 0)) + (mkey != null && eachOn == 0 ? mvals.Count : 0)) - Math.Max(0, rounds * total - 1) * eachOnce + finOn + (plugs ? (relayable ? 2 : 1) : 0);
+      cardOf = on + rounds * (total * (eachOn + (manual.Count > 0 ? 1 : 0) + (plugs && !relayable ? 2 : 0)) + (mkey != null && eachOn == 0 ? mvals.Count : 0)) - Math.Max(0, rounds * total - 1) * eachOnce + finOn + (plugs ? 1 : 0);   // relayable: unplug once, restored over the radio at the end
 
       // radio test with the mic still on USB: put it on the test's radio link (and save) before the prep cards
       // ask to unplug it, otherwise it would wake up on its old link (e.g. usb) and never join the dongle
@@ -2674,11 +2674,22 @@ public class XLab {
         }
       }
       foreach (var c in finish) CatalogCard(c, null);
-      if (mode == "power" && !MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d1\u05d7\u05d6\u05e8\u05d4 \u05d0\u05ea \u05d4-USB \u05dc{mic}", "mic_usb_on", null, null);
       if (mode == "power") {                // restore defaults (radio 1, stream 1, ...) + save
-        RunPhase = "restore"; phaseEndsMs = NowMs + ConfirmMs;
-        SetGuide("countdown", "\u05de\u05d7\u05d6\u05d9\u05e8 \u05d0\u05ea {mic} \u05dc\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05d4\u05e8\u05d2\u05d9\u05dc\u05d5\u05ea", "countdown", null, null, "");
-        string e = SendConfig(Defaults(), true); if (e != "") Note("\u05e9\u05d7\u05d6\u05d5\u05e8 \u05d1\u05e8\u05d9\u05e8\u05ea \u05de\u05d7\u05d3\u05dc: " + e);
+        // mic still on the supply and linked on the default link: restore over the radio and leave the USB out (the
+        // next power test would ask to unplug it again at once; a USB test asks for it itself). Else plug it back.
+        bool viaRadio = !MicOnUsb() && linkDropSince < 0 && MicLinked() && RxBoard() != null && CurrentLink() == CfgVal(Defaults(), "link", "espnow");
+        string e = "";
+        if (viaRadio) {
+          RunPhase = "restore"; phaseEndsMs = NowMs + ConfirmMs;
+          SetGuide("countdown", "\u05de\u05d7\u05d6\u05d9\u05e8 \u05d0\u05ea {mic} \u05dc\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05d4\u05e8\u05d2\u05d9\u05dc\u05d5\u05ea", "countdown", null, null, "");
+          e = SendConfig(Defaults(), false); if (e == "") RxBoard().Send("tx save");
+        }
+        if (!viaRadio || e != "") {
+          if (!MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d1\u05d7\u05d6\u05e8\u05d4 \u05d0\u05ea \u05d4-USB \u05dc{mic}", "mic_usb_on", null, null);
+          RunPhase = "restore"; phaseEndsMs = NowMs + ConfirmMs;
+          SetGuide("countdown", "\u05de\u05d7\u05d6\u05d9\u05e8 \u05d0\u05ea {mic} \u05dc\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05d4\u05e8\u05d2\u05d9\u05dc\u05d5\u05ea", "countdown", null, null, "");
+          e = SendConfig(Defaults(), true); if (e != "") Note("\u05e9\u05d7\u05d6\u05d5\u05e8 \u05d1\u05e8\u05d9\u05e8\u05ea \u05de\u05d7\u05d3\u05dc: " + e);
+        }
       }
       int ok = 0; lock (run) foreach (object o in steps) if (XJson.S(o as Dictionary<string, object>, "err") == "") ok++;
       lock (run) run["state"] = steps.Count > 0 && ok == 0 ? "failed" : "done";
