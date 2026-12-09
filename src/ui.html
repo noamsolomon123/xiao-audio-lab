@@ -633,7 +633,14 @@ function orderedTests() {
   for (const t of S.cat.tests) if (!out.includes(t)) out.push(t);
   return out;
 }
-function nextTestId(id) { const o = orderedTests(); const i = o.findIndex((t) => t.id === id); for (let k = i + 1; k < o.length; k++) if (!S.done[o[k].id]) return o[k].id; return o[i + 1] ? o[i + 1].id : id; }
+// next = the next not-done test that needs no missing gear (speaker / 3A fuse: "you do not have it yet"); the gear
+// tests come after all the others, so finishing m01 goes on to m06, then c01 - not to 4 speaker tests to skip by hand
+function nextTestId(id) {
+  const o = orderedTests(); const i = o.findIndex((t) => t.id === id);
+  for (let k = i + 1; k < o.length; k++) if (!S.done[o[k].id] && !o[k].needs_gear) return o[k].id;
+  for (let k = i + 1; k < o.length; k++) if (!S.done[o[k].id]) return o[k].id;
+  return o[i + 1] ? o[i + 1].id : id;
+}
 function gtopHtml(t) {
   const o = orderedTests(); const i = o.indexOf(t); const st = S.cat.stages.find((s) => String(s.id) === String(t.stage));
   return '<div class="gtop"><span>בדיקה <bdi class="num">' + (i + 1) + '</bdi> מתוך <bdi class="num">' + o.length + '</bdi></span>' + (st ? '<span class="sep">·</span><b>' + bidi(st.name) + '</b>' : '') + '<span class="sp"></span><span class="ltr xs">' + esc(t.id) + '</span></div>';
@@ -1315,7 +1322,7 @@ async function init() {
   const cat = await safe(api.catalog(), 'קטלוג');
   if (cat) { S.cat = { stages: cat.stages || [], tests: cat.tests || [] }; for (const t of S.cat.tests) S.byId[t.id] = t; }
   await loadResults();
-  { const o = orderedTests(); S.sel = o.length ? (o.find((t) => !S.done[t.id]) || o[0]).id : null; }   // list order (gear-needing tests last)
+  { const o = orderedTests(); S.sel = o.length ? (o.find((t) => !S.done[t.id] && !t.needs_gear) || o.find((t) => !S.done[t.id]) || o[0]).id : null; }   // list order (gear-needing tests last)
   renderTree(); renderDetail();
   await poll(); renderDetail(); // state arrived: drop the "no connection" block
   const ar = activeRun(); if (ar) { S.sel = pick(ar, 'testId', 'test'); renderTree(); renderDetail(); }
