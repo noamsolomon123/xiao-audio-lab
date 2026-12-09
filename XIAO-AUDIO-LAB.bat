@@ -2073,13 +2073,13 @@ public class XLab {
   public volatile bool ShortCards = true;
   void LoadSettings() {
     try { if (File.Exists(SettingsFile)) { var d = XJson.Obj(File.ReadAllText(SettingsFile, Encoding.UTF8)); object v; if (d != null && d.TryGetValue("short", out v) && v is bool) ShortCards = (bool)v;
-      if (d != null) { string s = XJson.S(d, "supply"), p = XJson.S(d, "place"); if (s == "on" || s == "off") SupplyTold = s; if (p == "bank" || p == "bench" || p == "battery" || p == "none") PlaceTold = p; } } } catch { }
+      if (d != null) { string s = XJson.S(d, "supply"), p = XJson.S(d, "place"); DateTime at; if ((s == "on" || s == "off") && DateTime.TryParse(XJson.S(d, "supply_at"), IC, DateTimeStyles.RoundtripKind, out at)) { SupplyTold = s; SupplyAt = at; } if (p == "bank" || p == "bench" || p == "battery" || p == "none") PlaceTold = p; } } } catch { }
   }
   // the bench state the owner was last told (supply on / off, mic on the bench wires or on the power bank) is kept
   // with the settings, so tomorrow's first test still knows the mic is on the power bank
   public volatile string PlaceTold = "";
   void SaveBench() { try { lock (fileLock) File.WriteAllText(SettingsFile, XJson.Ser(Settings()), new UTF8Encoding(false)); } catch { } }
-  public Dictionary<string, object> Settings() { var d = new Dictionary<string, object>(); d["short"] = ShortCards; d["supply"] = SupplyTold; d["place"] = PlaceTold; return d; }
+  public Dictionary<string, object> Settings() { var d = new Dictionary<string, object>(); d["short"] = ShortCards; d["supply"] = SupplyTold; d["supply_at"] = SupplyAt.ToString("o", IC); d["place"] = PlaceTold; return d; }
   public string SetSettings(Dictionary<string, object> b) {
     object v; if (b != null && b.TryGetValue("short", out v) && v is bool) ShortCards = (bool)v;
     try { lock (fileLock) File.WriteAllText(SettingsFile, XJson.Ser(Settings()), new UTF8Encoding(false)); } catch (Exception e) { return "\u05e9\u05de\u05d9\u05e8\u05ea \u05d4\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05e0\u05db\u05e9\u05dc\u05d4: " + e.Message; }
@@ -2237,6 +2237,8 @@ public class XLab {
   // supply card that only repeats that state is dropped (after a USB test, which turns the supply off, the next power
   // test must say "supply on"; consecutive USB tests say "supply off" only once)
   public volatile string SupplyTold = "";   // "on" / "off" from the last supply card the owner confirmed; "" = unknown
+  public DateTime SupplyAt = DateTime.MinValue;   // when; after an hour (lunch, the next morning) it is not trusted: the cards say it again
+  string SupplyNow() { return (DateTime.Now - SupplyAt).TotalMinutes < 60 ? SupplyTold : ""; }
   List<Dictionary<string, object>> ShortList(List<Dictionary<string, object>> cards) { return ShortList(cards, false); }
   List<Dictionary<string, object>> ShortList(List<Dictionary<string, object>> cards, bool prep) {
     if (!ShortCards) return cards;
@@ -2249,7 +2251,7 @@ public class XLab {
       o.Add(n);
     }
     if (!prep) return o;
-    var p = new List<Dictionary<string, object>>(); string s = SupplyTold;
+    var p = new List<Dictionary<string, object>>(); string s = SupplyNow();
     for (int i = 0; i < o.Count; i++) {
       var c = o[i]; string sup = CardOn(c) ? XJson.S(c, "supply") : "";
       if (sup == "") { p.Add(c); continue; }
@@ -2417,7 +2419,7 @@ public class XLab {
     string sp = XJson.S(c, "supply"), pl = XJson.S(c, "place");
     if (sp == "off" && MicLinked()) linkDropSince = NowMs;
     bool ch = false;
-    if ((sp == "on" || sp == "off") && sp != SupplyTold) { SupplyTold = sp; ch = true; }
+    if (sp == "on" || sp == "off") { if (sp != SupplyTold || (DateTime.Now - SupplyAt).TotalMinutes > 5) ch = true; SupplyTold = sp; SupplyAt = DateTime.Now; }
     if ((pl == "bank" || pl == "bench" || pl == "battery" || pl == "none") && pl != PlaceTold) { PlaceTold = pl; ch = true; }
     if (ch) SaveBench();
   }
