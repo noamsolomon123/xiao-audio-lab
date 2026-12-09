@@ -51,7 +51,7 @@ Step length forced to 2 s (api.run stepS) so all 47 tests fit in the night.
 22. Every power test ended "plug the USB back" and the next one began "unplug it".
 
 Not fixed (decided): "play the recording" on the readings card needs headphones (no speakers on BB) - left as is,
-the score is optional. Link sweeps (r08), radio-off and sleep steps still need the USB for each config.
+the score is optional. Radio-off and sleep steps still need the USB for each config.
 
 ## Fixes (one commit each, tests green after each)
 
@@ -86,6 +86,8 @@ driver's fault (it turned the supply off on "turn it off and on again" and on "c
 
 Second full demo walk, all 47 in list order (02:14-02:37, build eff5561): 47 done, 0 step errors.
 Plug cards per test (demo): c05 c06 c07 0 (before tonight 10 / 8 / 6).
+- 23: link sweeps on the supply (r01 r02 r08) change the link over the radio too (firmware: 20 s, then revert);
+  r01 r02 r08 0 plug cards (were 8).
 
 ## דוח לנועם (לילה 09.12)
 
@@ -95,7 +97,7 @@ Plug cards per test (demo): c05 c06 c07 0 (before tonight 10 / 8 / 6).
 1. "סיימתי בדיקה והיא חזרה להתחלה": מצאתי. אחרי "עצור" או כישלון חזר מסך ההתחלה. עכשיו יש כרטיס סיום עם "סמן כבוצע ועבור לבדיקה הבאה". בדיקה שכבר בוצעה מראה פס ירוק "הבדיקה הזו כבר בוצעה" וכפתור "לבדיקה הבאה".
 2. Keysight בכל הכרטיסים: שקע 10A ו-LO, Shift+DCV. אין יותר COM / mA / חוגה. גם בציור.
 3. בדיקות שצריכות רמקול מסומנות "דורש ציוד", ו"הבדיקה הבאה" מדלגת עליהן לבד. ציון השמיעה לא חובה.
-4. הרבה פחות "חבר/נתק USB": בבדיקות חשמל ההגדרה עוברת ברדיו דרך הדונגל. c05: 10 כרטיסי USB, עכשיו 0.
+4. הרבה פחות "חבר/נתק USB": בבדיקות חשמל ההגדרה עוברת ברדיו דרך הדונגל. c05: 10 כרטיסי USB, עכשיו 0. r01: 8, עכשיו 0.
 5. האפליקציה זוכרת אם הספק דולק ואיפה המיקרופון (ספק / מטען נייד / סוללה), ואומרת כל שינוי פעם אחת. בדיקות טווח: "שחרר תפסנים" פעם אחת בהתחלה, "החזר" פעם אחת אחרי הבדיקה האחרונה.
 6. תיקנתי בדיקות שנכשלו בלי סיבה: m07 ו-c02 הקליטו שקט (אף אחד לא אמר "הדלק ספק"). r06 נתקע לתמיד על "מחכה לקישור" כי הערוץ לא נשמר.
 7. תזכורות ("שמור על שקט", "חזור ל-BB") מופיעות רק בצעד הראשון. פס ההתקדמות נכון.
@@ -103,7 +105,7 @@ Plug cards per test (demo): c05 c06 c07 0 (before tonight 10 / 8 / 6).
 
 מה עדיין לא בטוח:
 - הכל נבדק רק בהדגמה. ההגדרה ברדיו בבדיקות חשמל (סעיף 4) עוד לא רצה על לוחות אמיתיים. אם המיקרופון לא מאשר, חוזר כרטיס ה-USB.
-- r01, r02 ו-r08 (החלפת קישור), בדיקות עם רדיו כבוי ובדיקות שינה עדיין מבקשות USB בכל צעד. אי אפשר אחרת.
+- בדיקות עם רדיו כבוי (p01, p02) ובדיקות שינה עדיין מבקשות USB בכל צעד. אי אפשר אחרת.
 - "נגן את ההקלטה" צריך אוזניות.
 
 החלטות שלקחתי:
