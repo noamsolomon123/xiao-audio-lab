@@ -31,6 +31,23 @@ Step length forced to 2 s (api.run stepS) so all 47 tests fit in the night.
 10. **Range tests churn**: every a-test ends "put the supply clamps back" and the next a-test starts "take the clamps
     off, power bank on". a05 (bench supply) sat between a04 and a06.
 
+11. **r06 stuck forever on "waiting for the link"**: r05 sweeps channel 1-6-11 over the radio but the mic kept ch 1
+    saved; after r06's supply cycle mic on ch 1, dongle on ch 11.
+12. **LiPo tests**: "put the clamps back" (end of the range tests) right before "take the supply wires off"; every
+    LiPo test ended with a long "take the battery off, clamps back" card.
+13. **Same reminder card on every step** (a04: "press next, the recording is 20 s" x7; "go back to BB" x6 ...).
+14. **USB plug / unplug on every step of power sweeps over the radio** (c02 c05 c06 c07 r04 r09: codec / rate / frame /
+    MHz / power save / txpwr). The mic is linked, the config could go through the dongle.
+15. **A finished test opened again looks like it was never run** (list click, or after a reload / host restart):
+    bare start screen, "start" as the main button. Likely the rest of the owner's "returns me to its start".
+16. Current tests that also record: countdown said "recording, quiet room" while the owner must read meter A.
+    Readings card said "save", the button says "continue". Progress said 7/17 at the end of c02.
+17. "מ-מיקרופון": hyphen between a Hebrew prefix and the Hebrew chip (about 270 catalog texts).
+18. A run left "running" by a closed app stayed "running" in the history forever.
+
+Not fixed (decided): "play the recording" on the readings card needs headphones (no speakers on BB) - left as is,
+the score is optional. Link sweeps (r08), radio-off and sleep steps still need the USB for each config.
+
 ## Fixes (one commit each, tests green after each)
 
 - 1: end card after stopped / failed / error (stopped with data: "mark done, next test" / "run again"); end handling
@@ -45,3 +62,15 @@ Step length forced to 2 s (api.run stepS) so all 47 tests fit in the night.
 - 10: host remembers mic on power bank / bench (saved in settings.json with the supply state); range tests
   release the clamps once; the first bench test after them says "power bank off, clamps back" once; a05 moved
   first in stage 5.
+- 11: radio tests save the confirmed step config on the mic.
+- 12: mic place also LiPo / nothing; each move said once.
+- 13: 16 reminder cards marked once (short mode: first step only).
+- 14: power steps go over the radio when the link stays and the radio is on; USB card as fallback.
+  Demo: c02 3 plug pairs -> 0, r09 6 -> 0.
+- 15: done test: green "already done (time, N steps), results below", "next test" main button, "run again" second.
+- 16: "read meter A now" countdown; "press continue"; progress counts only cards that show (c02 9/9).
+- 17: UI joins the prefix to the chip ("ממיקרופון").
+- 18: orphan "running" runs listed as stopped.
+
+Full demo walk of all 47 tests at 01:02-01:27 (before 14-18): 45 done; r08 / r09 / b02 "failed" were the
+driver's fault (it turned the supply off on "turn it off and on again" and on "connect the LiPo"); re-run done.
