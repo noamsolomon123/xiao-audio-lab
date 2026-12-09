@@ -88,6 +88,9 @@ Second full demo walk, all 47 in list order (02:14-02:37, build eff5561): 47 don
 Plug cards per test (demo): c05 c06 c07 0 (before tonight 10 / 8 / 6).
 - 23: link sweeps on the supply (r01 r02 r08) change the link over the radio too (firmware: 20 s, then revert);
   r01 r02 r08 0 plug cards (were 8).
+- 24: radio tests (r03 r05 r06) skip "supply off" when the supply is known on (no power cycle just to turn it on).
+
+Third full demo walk, all 47 (03:02-03:23, build 5efdf48): 47 done, 0 step errors.
 
 ## דוח לנועם (לילה 09.12)
 
