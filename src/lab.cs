@@ -1400,6 +1400,12 @@ public class XLab {
         else if (kind == "bank" && PlaceTold == "battery") { pre = "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4\u05e1\u05d5\u05dc\u05dc\u05d4 \u05de{mic}."; preTo = "none"; }
         if (pre != null) { var back = new Dictionary<string, object>(); back["wait"] = "next"; back["place"] = preTo; back["text"] = pre; prep.Insert(0, back); }
       }
+      // radio test, supply already on (the test before ran on it): no "supply off" just to turn it on again a few
+      // cards later - the mic is linked, its config goes over the radio. Not the range tests' "release the clamps".
+      if (ShortCards && mode == "radio" && SupplyNow() == "on") {
+        int onAt = prep.FindIndex(c => XJson.S(c, "wait") == "mic_link" && XJson.S(c, "supply") == "on");
+        for (int k = onAt - 1; k >= 0; k--) { var c = prep[k]; if (XJson.S(c, "supply") == "off" && XJson.S(c, "place") == "" && c.ContainsKey("short")) prep.RemoveAt(k); }
+      }
       var each = ShortList(Cards(test, "each")); var finish = ShortList(Cards(test, "finish"));
       var manual = new List<string>(); object mo;
       if (test.TryGetValue("manual", out mo) && mo is object[]) foreach (object o in (object[])mo) { string f = Convert.ToString(o, IC); if (Array.IndexOf(ManualKeys, f) >= 0) manual.Add(f); }
