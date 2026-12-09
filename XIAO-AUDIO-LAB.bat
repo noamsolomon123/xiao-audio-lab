@@ -1832,6 +1832,7 @@ public class XDemoWorld {
   bool Linked() {
     XDemoBoard t = Tx, r = Rx; if (t == null || r == null) return false;
     string lk = t.Act["link"];
+    if (!MicPowered) return false;   // a dead mic has no link (the real dongle drops a silent peer after 3 s)
     return lk != "usb" && t.Act["radio"] == "1" && r.Act["link"] == lk && (lk == "ble" || t.Act["ch"] == r.Act["ch"] || lk == "udp" || lk == "tcp");
   }
   double Rssi(XDemoBoard t) {
@@ -2423,6 +2424,19 @@ public class XLab {
     if ((pl == "bank" || pl == "bench" || pl == "battery" || pl == "none") && pl != PlaceTold) { PlaceTold = pl; ch = true; }
     if (ch) SaveBench();
   }
+  // power step, right after the USB came out: the mic must still run on the supply. The "supply on" card may have
+  // been left out (remembered state: "it is already on"), and if the supply is in fact off the mic dies here and
+  // the step records silence / a 0 mA meter as if valid. With the radio on, a live mic keeps its link; a dead one
+  // drops it (the dongle gives up on a silent peer after 3 s). Then: a card to turn the supply on, until it links.
+  void MicAliveOnSupply(Dictionary<string, object> cfg, object val) {
+    if (RxBoard() == null || CfgVal(cfg, "radio", "1") == "0" || CfgVal(cfg, "sleep", "none") != "none" || CfgVal(cfg, "link", CurrentLink()) == "usb") return;
+    double end = NowMs + 5000; bool lost = false;
+    while (NowMs < end) { if (stopReq || shutdown) throw new XStop(); if (!MicLinked()) { lost = true; break; } Thread.Sleep(80); }
+    if (!lost) return;
+    linkDropSince = -1;
+    Card("auto", "{mic} \u05db\u05d1\u05d4 \u05db\u05e9\u05e0\u05d9\u05ea\u05e7\u05ea \u05d0\u05ea \u05d4-USB. \u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea \u05d4\u05e1\u05e4\u05e7 \u05d5\u05d7\u05db\u05d4 \u05e9\u05d9\u05ea\u05d7\u05d1\u05e8 \u05dc{dongle}", "mic_link", null, val);
+    SupplyTold = "on"; SupplyAt = DateTime.Now; SaveBench();
+  }
   // what the owner hears / does while a step records (the old text always said "quiet room")
   static string RecText(string signal, string src) {
     switch (signal) {
@@ -2639,7 +2653,17 @@ public class XLab {
             if (err != "") { lock (run) st["err"] = err; SaveRun(run); continue; }
             if (mode == "power") lastCfg = cfgKey;
           }
-          if (mode == "power" && MicOnUsb()) Card("auto", "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4-USB \u05de{mic}", "mic_usb_off", null, val);
+          if (mode == "power" && MicOnUsb()) {
+            // only a mic that was linked can be seen dying (never linked: channel / link, not the supply); a config
+            // just applied restarts the radio, so give the link a moment to come up first
+            bool linkedOnUsb = false;
+            if (RxBoard() != null && CfgVal(cfg, "radio", "1") != "0" && CfgVal(cfg, "sleep", "none") == "none" && CfgVal(cfg, "link", CurrentLink()) != "usb") {
+              double lu = NowMs + 4000;
+              while (!(linkedOnUsb = MicLinked()) && NowMs < lu) { if (stopReq || shutdown) throw new XStop(); Thread.Sleep(80); }
+            }
+            Card("auto", "\u05e0\u05ea\u05e7 \u05d0\u05ea \u05d4-USB \u05de{mic}", "mic_usb_off", null, val);
+            if (linkedOnUsb) MicAliveOnSupply(cfg, val);
+          }
 
           RunPhase = "settle"; Countdown(settleMs, "\u05de\u05de\u05ea\u05d9\u05df \u05e9\u05d4\u05de\u05d3\u05d9\u05d3\u05d4 \u05ea\u05ea\u05d9\u05d9\u05e6\u05d1", val, null);
 
@@ -2688,7 +2712,7 @@ public class XLab {
         if (viaRadio) {
           RunPhase = "restore"; phaseEndsMs = NowMs + ConfirmMs;
           SetGuide("countdown", "\u05de\u05d7\u05d6\u05d9\u05e8 \u05d0\u05ea {mic} \u05dc\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05d4\u05e8\u05d2\u05d9\u05dc\u05d5\u05ea", "countdown", null, null, "");
-          e = SendConfig(Defaults(), false); if (e == "") RxBoard().Send("tx save");
+          e = SendConfig(Defaults(), false); if (e == "") { XBoard rb = RxBoard(); if (rb != null) rb.Send("tx save"); else e = "\u05d0\u05d9\u05df \u05d3\u05d5\u05e0\u05d2\u05dc"; }   // dongle pulled mid-restore: no crash (a finished run would end as "error"), plug back
         }
         if (!viaRadio || e != "") {
           if (!MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d1\u05d7\u05d6\u05e8\u05d4 \u05d0\u05ea \u05d4-USB \u05dc{mic}", "mic_usb_on", null, null);

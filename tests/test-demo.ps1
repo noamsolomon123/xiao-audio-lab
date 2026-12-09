@@ -24,6 +24,8 @@ $extra = @'
   "prep": [ { "text": "supply 3.90 V, limit 500 mA", "wait": "next" }, { "text": "regular cable only", "wait": "next", "cable": "regular" } ],
   "each": [ { "text": "cpu {value} MHz: meter A on mA", "wait": "next" } ],
   "finish": [ { "text": "supply off", "wait": "next" } ] },
+{ "id": "zz-power-radio", "stage": 1, "title": "power test, radio on", "mode": "power", "record": false, "params": { "link": "espnow", "radio": 1, "stream": 1 },
+  "step_s": 1, "signal": "none", "metrics": ["temp_c"], "manual": [] },
 { "id": "zz-usb", "stage": 2, "title": "guided usb test", "mode": "usb", "params": { "link": "usb", "txpwr": 7, "src": "tone" },
   "step_s": 1, "signal": "none", "metrics": ["level_dbfs"], "manual": [] },
 '@
@@ -261,6 +263,23 @@ try {
   Check "power run applied cpu on the mic (step 2 cfg.cpu $($pr2.steps[1].cfg.cpu))" ($pr2.steps[1].cfg.cpu -eq 160)
   Check 'mic back on USB after the run' (WaitFor { $s = GetJson '/api/state'; $s.sim.micVisible -and @($s.boards | Where-Object { $_.role -eq 'tx' }).Count -eq 1 } 6)
   Check 'defaults restored on the mic after the power test' (WaitFor { $m = (GetJson '/api/state').boards | Where-Object { $_.role -eq 'tx' }; $m.sta.cfg.radio -eq 1 -and $m.sta.cfg.stream -eq 1 -and $m.sta.cfg.link -eq 'espnow' } 6)
+  # supply remembered "on" but really off: after the USB comes out the mic dies -> a "turn the supply on" card, no silent step
+  $null = Post '/api/demo/supply' @{ on = $false }
+  $rpr = Post '/api/run' @{ testId = 'zz-power-radio' }
+  Check "radio-on power run starts ($($rpr.err))" ($rpr.ok)
+  $logr = New-Object Collections.ArrayList; $lastr = ''; $endr = (Get-Date).AddSeconds(60); $str = 'timeout'
+  while ((Get-Date) -lt $endr) {
+    $q = (GetJson '/api/state').run; if (-not $q -or $q.state -ne 'running') { $str = $q.state; break }
+    $g = $q.guide
+    if ($g) {
+      $k = "$($g.card)/$($g.kind)/$($g.wait)"; if ($k -ne $lastr) { $lastr = $k; $logr.Add("$($g.kind):$($g.wait)") | Out-Null }
+      switch ($g.wait) { 'next' { $null = Post '/api/next' @{} } 'mic_usb_off' { $null = Post '/api/demo/usb' @{ on = $false } } 'mic_usb_on' { $null = Post '/api/demo/usb' @{ on = $true } } 'mic_link' { $null = Post '/api/demo/supply' @{ on = $true } } }
+    }
+    Start-Sleep -Milliseconds 150
+  }
+  Check "dead mic after unplug -> supply-on card, run done ($str), cards: $($logr -join ' ')" ($str -eq 'done' -and @($logr -match 'auto:mic_link').Count -eq 1)
+  $null = Post '/api/demo/supply' @{ on = $true }; $null = Post '/api/demo/usb' @{ on = $true }
+  $null = WaitFor { @((GetJson '/api/state').boards | Where-Object { $_.role -eq 'tx' -and $_.sta }).Count -eq 1 } 8
   if ($script:sample) { Write-Host "---- run sample (input card) ----`n$script:sample" }
 
   # ==== v0.3 skip a whole test ====
