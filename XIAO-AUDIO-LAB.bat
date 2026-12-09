@@ -2803,7 +2803,8 @@ public class XLab {
         Dictionary<string, object> r;
         lock (fileLock) r = XJson.Obj(File.ReadAllText(f, Encoding.UTF8));
         if (r == null) continue;
-        if (curId != null && Convert.ToString(r["id"]) == curId) { lock (cur) l.Add(XJson.Obj(XJson.Ser(cur))); } else l.Add(r);
+        if (curId != null && Convert.ToString(r["id"]) == curId) { lock (cur) l.Add(XJson.Obj(XJson.Ser(cur))); }
+        else { if (XJson.S(r, "state") == "running") { r["state"] = "stopped"; r["interrupted"] = true; } l.Add(r); }   // the app was closed mid-run: not "running" forever
       } catch { }
     }
     return l;
