@@ -252,12 +252,14 @@ try {
   function LoadRunJson($id) { return ([IO.File]::ReadAllText((Join-Path $out (($id -replace '/', '\') + '\run.json')), [Text.Encoding]::UTF8) | ConvertFrom-Json) }
 
   # power test (always a regular cable now): plug -> config + save -> unplug, per step; plug back at the end
+  # a test before may have left the mic on the power bank: the bench test then starts with one 'back to the supply wires' card
+  $back = @('bank', 'battery', 'none') -contains "$((GetJson '/api/state').settings.place)"
   $log = New-Object Collections.ArrayList
   $rp2 = Post '/api/run' @{ testId = 'zz-power' }
   Check "power run starts ($($rp2.err))" ($rp2.ok)
   $st2 = Drive 90 $log
   Check "power run done ($st2), cards: $($log -join ' ')" ($st2 -eq 'done')
-  Check "unplug card per step (4), plug card for steps 2-4 + end (4), cable:regular prep card shown ($(@($log -match 'mic_usb_off').Count) / $(@($log -match 'mic_usb_on').Count))" (@($log -match 'mic_usb_off').Count -eq 4 -and @($log -match 'mic_usb_on').Count -eq 4 -and @($log | Where-Object { $_ -eq 'next:next' }).Count -eq 2 + 4 + 1)
+  Check "unplug card per step (4), plug card for steps 2-4 + end (4), cable:regular prep card shown ($(@($log -match 'mic_usb_off').Count) / $(@($log -match 'mic_usb_on').Count))" (@($log -match 'mic_usb_off').Count -eq 4 -and @($log -match 'mic_usb_on').Count -eq 4 -and @($log | Where-Object { $_ -eq 'next:next' }).Count -eq 2 + 4 + 1 + [int]$back)
   $pr2 = LoadRunJson $rp2.runId
   Check "power run.json: 4 rows, rounds 1,1,2,2, manual saved, no audio errors, no cable field" (@($pr2.steps).Count -eq 4 -and "$(@($pr2.steps | ForEach-Object { $_.round }) -join ',')" -eq '1,1,2,2' -and @($pr2.steps | Where-Object { $_.manual.mA_avg -eq 42.5 -and $_.err -eq '' -and $null -eq $_.wav }).Count -eq 4 -and $pr2.state -eq 'done' -and $null -eq $pr2.cable)
   Check "power run applied cpu on the mic (step 2 cfg.cpu $($pr2.steps[1].cfg.cpu))" ($pr2.steps[1].cfg.cpu -eq 160)

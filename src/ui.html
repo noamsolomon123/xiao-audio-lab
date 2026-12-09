@@ -498,6 +498,7 @@ function renderSettings() {
   h += '<div class="opt">' + icon('plug') + '<div><b>כבל USB רגיל ל' + bdChip('tx') + '</b><div class="sm mu">לפני מדידת זרם האפליקציה תגיד לנתק את ה-USB, וכשצריך שוב את ה-USB היא תגיד לחבר. היא מזהה לבד שעשית את זה.</div></div></div>';
   const shortOn = !(st.settings && st.settings.short === false);
   h += '<div class="opt"><label class="row" style="gap:12px;align-items:flex-start"><input type="checkbox" id="setShort"' + (shortOn ? ' checked' : '') + ' style="margin-top:4px"><div><b>הוראות קצרות</b><div class="sm mu">החיווט נשאר מחובר בין הבדיקות, אז מוצגות רק ההוראות שמשתנות: להדליק או לכבות את הספק, ולחבר או לנתק את ה-USB, וגם הוראות מיוחדות של בדיקה מסוימת. כבה כדי לראות שוב את כל הוראות החיבור.</div></div></label></div>';
+  h += '<div class="opt"><label class="row" style="gap:12px;align-items:flex-start"><input type="checkbox" id="setFocus"' + (focusOn() ? ' checked' : '') + ' style="margin-top:4px"><div><b>רק רדיו ודחיסה</b><div class="sm mu">מציג רק בדיקות של טווח, סוגי שידור (ESP-NOW, WiFi, BLE), אנטנה וסוגי דחיסה. בלי ספק ובלי מודד. כבה כדי לראות את כל הבדיקות, כולל חשמל.</div></div></label></div>';
   h += '<div class="opt"><div><b>תיקיית התוצאות</b><div class="sm mu"><bdi class="ltr">' + esc(st.resultsDir || '') + '</bdi></div></div></div>';
   if (st.demo) {
     const sm = simState();
@@ -507,6 +508,7 @@ function renderSettings() {
   }
   $('setPad').innerHTML = h;
   const ss = $('setShort'); if (ss) ss.onchange = async () => { const r = await safe(api.setSettings({ short: ss.checked }), 'שמירת ההגדרה'); if (r) { S.state.settings = Object.assign({}, S.state.settings, { short: ss.checked }); toast(ss.checked ? 'הוראות קצרות: פועל. ההגדרה תחול מהבדיקה הבאה.' : 'הוראות קצרות: כבוי. ההגדרה תחול מהבדיקה הבאה.'); } else ss.checked = !ss.checked; };
+  const sf = $('setFocus'); if (sf) sf.onchange = () => { try { localStorage.setItem('xal_focus', sf.checked ? '1' : '0'); } catch (e) { } location.reload(); };
   wireSim($('setPad'));
 }
 
@@ -1316,11 +1318,17 @@ async function pollOnce() {
   if (S.screen === 'settings' && st.demo) { const sm = simState(); const k = sm.usb + ',' + sm.supply; if (k !== poll.setKey) { poll.setKey = k; renderSettings(); } }
 }
 let lastBlock = '';
+// focus (owner 9.12): only radio range / link format / antenna / codec tests, no power measurements
+const FOCUS = ['c01-codec-8k', 'c02-codec-16k', 'c03-codec-32k', 'c04-codec-speech', 'c05-rate-pcm16', 'c06-frame-ms',
+  'r01-link-compare', 'r02-link-pcm16-load', 'r03-ble-phy', 'r05-channel', 'r06-congestion',
+  'a05-antenna-onoff', 'a01-range-espnow', 'a02-range-udp', 'a03-range-ble', 'a04-txpwr-10m', 'a06-antenna-orientation', 'a07-body-blocking', 'a08-walls', 'a09-dongle-placement'];
+function focusOn() { try { return localStorage.getItem('xal_focus') !== '0'; } catch (e) { return true; } }
 async function init() {
   document.querySelectorAll('#side a').forEach((a) => a.insertAdjacentHTML('afterbegin', icon(a.dataset.s)));
   $('btnListen').innerHTML = icon('vol') + 'שמע ברמקולים'; $('btnRec').innerHTML = icon('rec') + 'הקלט WAV'; $('csvBtn').insertAdjacentHTML('afterbegin', icon('down'));
   const cat = await safe(api.catalog(), 'קטלוג');
   if (cat) { S.cat = { stages: cat.stages || [], tests: cat.tests || [] }; for (const t of S.cat.tests) S.byId[t.id] = t; }
+  if (cat && focusOn()) { S.cat.tests = S.cat.tests.filter((t) => FOCUS.includes(t.id)); S.cat.stages = S.cat.stages.filter((st) => S.cat.tests.some((t) => String(t.stage) === String(st.id))); }
   await loadResults();
   { const o = orderedTests(); S.sel = o.length ? (o.find((t) => !S.done[t.id] && !t.needs_gear) || o.find((t) => !S.done[t.id]) || o[0]).id : null; }   // list order (gear-needing tests last)
   renderTree(); renderDetail();
