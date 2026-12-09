@@ -1296,12 +1296,12 @@ public class XLab {
   // ---- config: send (H1 order), then confirm on the mic's own status (H2) ----
   string ConfigPhase(Dictionary<string, object> cfg, string mode, object val) {
     RunPhase = "config";
-    // power test, mic on the supply and linked, radio stays on the same link: the step's config goes over the radio
+    // power test, mic on the supply and linked, radio stays on: the step's config goes over the radio
     // (dongle relay) and is saved there - no USB plug / unplug per step (c02 c05 c06 c07 swept codec / rate / frame /
     // MHz with a plug cycle every step). Falls back to the USB card if the mic does not confirm.
     string lk = CurrentLink();
     bool relay = mode == "power" && !MicOnUsb() && MicLinked() && RxBoard() != null && lk != "" && lk != "usb"
-      && CfgVal(cfg, "link", lk) == lk && CfgVal(cfg, "radio", "1") != "0" && CfgVal(cfg, "sleep", "none") == "none";
+      && CfgVal(cfg, "link", lk) != "usb" && CfgVal(cfg, "radio", "1") != "0" && CfgVal(cfg, "sleep", "none") == "none";   // a link change too (r01 r02 r08): the firmware gives it 20 s, then reverts
     if (!relay && (mode == "power" || mode == "usb") && !MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d0\u05ea \u05d4-USB \u05dc{mic}", "mic_usb_on", null, val);
     else if (mode == "radio" && !MicOnUsb() && !MicLinked()) Card("auto", "\u05d4\u05d3\u05dc\u05e7 \u05d0\u05ea {mic} \u05d5\u05d7\u05db\u05d4 \u05e9\u05d9\u05ea\u05d7\u05d1\u05e8 \u05dc{dongle}", "mic_link", null, val);
     RunPhase = "config"; phaseEndsMs = NowMs + ConfirmMs;
@@ -1413,7 +1413,7 @@ public class XLab {
       bool plugs = mode == "power";
       int eachOnce = 0; if (ShortCards) foreach (var c in each) if (CardOn(c) && Flag(c, "once")) eachOnce++;
       // power steps go over the radio when the link stays and the radio is on (see ConfigPhase): one unplug, one plug back
-      bool relayable = plugs && skey != "link" && skey != "radio" && skey != "sleep" && CfgVal(pars, "radio", "1") != "0" && CfgVal(pars, "sleep", "none") == "none" && CfgVal(pars, "link", "espnow") != "usb";
+      bool relayable = plugs && skey != "radio" && skey != "sleep" && CfgVal(pars, "radio", "1") != "0" && CfgVal(pars, "sleep", "none") == "none" && CfgVal(pars, "link", "espnow") != "usb";
       cardOf = on + rounds * (total * (eachOn + (manual.Count > 0 ? 1 : 0) + (plugs && !relayable ? 2 : 0)) + (mkey != null && eachOn == 0 ? mvals.Count : 0)) - Math.Max(0, rounds * total - 1) * eachOnce + finOn + (plugs ? 1 : 0);   // relayable: unplug once, restored over the radio at the end
 
       // radio test with the mic still on USB: put it on the test's radio link (and save) before the prep cards
@@ -1516,9 +1516,9 @@ public class XLab {
       }
       foreach (var c in finish) CatalogCard(c, null);
       if (mode == "power") {                // restore defaults (radio 1, stream 1, ...) + save
-        // mic still on the supply and linked on the default link: restore over the radio and leave the USB out (the
+        // mic still on the supply and linked: restore over the radio and leave the USB out (the
         // next power test would ask to unplug it again at once; a USB test asks for it itself). Else plug it back.
-        bool viaRadio = !MicOnUsb() && linkDropSince < 0 && MicLinked() && RxBoard() != null && CurrentLink() == CfgVal(Defaults(), "link", "espnow");
+        bool viaRadio = !MicOnUsb() && linkDropSince < 0 && MicLinked() && RxBoard() != null && CurrentLink() != "" && CurrentLink() != "usb";
         string e = "";
         if (viaRadio) {
           RunPhase = "restore"; phaseEndsMs = NowMs + ConfirmMs;
