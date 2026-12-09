@@ -1529,7 +1529,7 @@ public class XLab {
         if (viaRadio) {
           RunPhase = "restore"; phaseEndsMs = NowMs + ConfirmMs;
           SetGuide("countdown", "\u05de\u05d7\u05d6\u05d9\u05e8 \u05d0\u05ea {mic} \u05dc\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05d4\u05e8\u05d2\u05d9\u05dc\u05d5\u05ea", "countdown", null, null, "");
-          e = SendConfig(Defaults(), false); if (e == "") RxBoard().Send("tx save");
+          e = SendConfig(Defaults(), false); if (e == "") { XBoard rb = RxBoard(); if (rb != null) rb.Send("tx save"); else e = "\u05d0\u05d9\u05df \u05d3\u05d5\u05e0\u05d2\u05dc"; }   // dongle pulled mid-restore: no crash (a finished run would end as "error"), plug back
         }
         if (!viaRadio || e != "") {
           if (!MicOnUsb()) Card("auto", "\u05d7\u05d1\u05e8 \u05d1\u05d7\u05d6\u05e8\u05d4 \u05d0\u05ea \u05d4-USB \u05dc{mic}", "mic_usb_on", null, null);
