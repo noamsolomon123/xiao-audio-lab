@@ -3,7 +3,7 @@
 param([switch]$NoAssemble)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-if (-not $NoAssemble) { & powershell -NoProfile -File (Join-Path $repo 'scripts\assemble.ps1') | Out-Host }
+if (-not $NoAssemble) { & powershell -NoProfile -File (Join-Path $repo 'scripts\assemble.ps1') | Out-Host; if ($LASTEXITCODE -ne 0) { throw 'assemble failed: the bat would be stale' } }
 $bat = Join-Path $repo 'XIAO-AUDIO-LAB.bat'
 $fail = 0
 function Check($name, $ok) { if ($ok) { Write-Host "PASS $name" -ForegroundColor Green } else { Write-Host "FAIL $name" -ForegroundColor Red; $script:fail++ } }
