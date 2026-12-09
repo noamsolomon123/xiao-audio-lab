@@ -45,6 +45,11 @@ Step length forced to 2 s (api.run stepS) so all 47 tests fit in the night.
 17. "מ-מיקרופון": hyphen between a Hebrew prefix and the Hebrew chip (about 270 catalog texts).
 18. A run left "running" by a closed app stayed "running" in the history forever.
 
+19. After m01 "next test" went into m02-m05 (external speaker) one by one, each to skip by hand; p06 -> p05 (3A fuse).
+20. (my own fix 7) the remembered "supply on" would still be trusted the next morning.
+21. Order: stages 1-4 switched supply <-> USB 6 times (m01 usb, m07 supply, m08 usb, c02 supply, c03 usb, c05 supply).
+22. Every power test ended "plug the USB back" and the next one began "unplug it".
+
 Not fixed (decided): "play the recording" on the readings card needs headphones (no speakers on BB) - left as is,
 the score is optional. Link sweeps (r08), radio-off and sleep steps still need the USB for each config.
 
@@ -74,3 +79,10 @@ the score is optional. Link sweeps (r08), radio-off and sleep steps still need t
 
 Full demo walk of all 47 tests at 01:02-01:27 (before 14-18): 45 done; r08 / r09 / b02 "failed" were the
 driver's fault (it turned the supply off on "turn it off and on again" and on "connect the LiPo"); re-run done.
+- 19: "next test" skips needs_gear tests while other tests are left (they stay in the list, come last).
+- 20: supply state trusted 60 min after the last supply card.
+- 21: m07 first in stage 2, c02 after c01 c03 c04: 2 switches.
+- 22: power test end restores the defaults over the radio when linked on the default link; else the USB card.
+
+Second full demo walk, all 47 in list order (02:14-02:37, build eff5561): 47 done, 0 step errors.
+Plug cards per test (demo): c05 c06 c07 0 (before tonight 10 / 8 / 6).
